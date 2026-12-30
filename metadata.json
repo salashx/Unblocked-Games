@@ -1,0 +1,6 @@
+{
+  "name": "ArcadeDeck",
+  "description": "Fast, unblocked browser games portal powered by a JSON iframe catalog with instant play, favorites, search, and custom game embeds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
