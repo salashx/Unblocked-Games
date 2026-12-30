@@ -41,7 +41,7 @@
           <button type="button" class="nav-link is-active" data-view="catalog">Catalog</button>
           <button type="button" class="nav-link" data-view="favorites">Favorites</button>
           <button type="button" class="nav-link" data-view="recent">Recent</button>
-          <button type="button" class="nav-link" data-view="manage">Manage</button>
+          <button type="button" class="nav-link" data-view="manage">Admin</button>
         </nav>
 
         <div class="topbar-action">
@@ -71,14 +71,14 @@
         <!-- Clean Onboarding Hero (shown on All catalog when 0 games exist) -->
         <section id="emptyHeroSection" class="onboarding-split" aria-label="Getting started">
           <div class="onboarding-copy">
-            <p class="kicker">WaffleGames · JSON Iframe Arcade</p>
+            <p class="kicker">WaffleGames · Global Iframe Arcade</p>
             <h1 class="hero-title">Ready for Your Games</h1>
             <p class="hero-desc">
-              Drop iframe entries into <code>games.json</code> or add embeds directly in your browser. Built with plain HTML, CSS, and JavaScript for instant loading on GitHub Pages.
+              Sign in under <strong>Admin</strong> to publish iframe games across the whole website for every visitor, or commit entries to <code>games.json</code>. Built with plain HTML, CSS, and JavaScript for GitHub Pages.
             </p>
             <div class="hero-actions">
-              <button type="button" class="btn btn-primary btn-lg" id="emptyHeroAddBtn">Add Your First Game</button>
-              <button type="button" class="btn btn-secondary btn-lg" id="emptyHeroImportBtn">Import games.json</button>
+              <button type="button" class="btn btn-primary btn-lg" id="emptyHeroAddBtn">Open Admin Panel</button>
+              <button type="button" class="btn btn-secondary btn-lg" id="emptyHeroSignInBtn">Admin Sign In</button>
             </div>
           </div>
 
@@ -237,134 +237,167 @@
         </section>
       </section>
 
-      <!-- Manage & JSON Studio View -->
-      <section id="manageView" class="container view-section hidden" aria-label="Manage games catalog">
+      <!-- Admin & Global Catalog View -->
+      <section id="manageView" class="container view-section hidden" aria-label="Admin global catalog">
         <div class="manage-header">
           <div>
-            <h1 class="page-title">Catalog Manager</h1>
+            <h1 class="page-title">Admin Catalog</h1>
             <p class="page-subtitle">
-              Add, edit, or import iframe games locally, then copy or download a clean <code>games.json</code> file for GitHub.
+              Add, edit, or delete iframe games globally across WaffleGames for every visitor, or export a <code>games.json</code> backup for GitHub.
             </p>
           </div>
           <div class="manage-header-actions">
             <input type="file" id="importJsonInput" accept="application/json,.json" class="sr-only" />
-            <button type="button" class="btn btn-secondary" id="triggerImportBtn">Import JSON</button>
+            <button type="button" class="btn btn-secondary hidden" id="triggerImportBtn">Import JSON Globally</button>
             <button type="button" class="btn btn-ghost" id="closeManageViewBtn">Back to Catalog</button>
           </div>
         </div>
 
-        <div class="manage-grid">
-          <form id="gameForm" class="surface-panel" novalidate>
-            <div class="form-head">
-              <h2 class="panel-title" id="formHeading">Add Iframe Game</h2>
-              <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelEditBtn">Cancel Edit</button>
-            </div>
+        <!-- Admin Sign-In Gate (shown when visitor is not an authenticated Admin) -->
+        <section id="adminGatePanel" class="surface-panel admin-gate-panel" aria-label="Admin sign in">
+          <div class="admin-gate-copy">
+            <p class="kicker">Site-Wide Publishing</p>
+            <h2 class="panel-title">Admin Sign-In Required</h2>
+            <p class="panel-note" id="adminGateDesc">
+              Sign in with your authorized Google Admin account to add, edit, or remove games across the whole website. Visitors can browse and play all published games without signing in.
+            </p>
+          </div>
 
-            <input type="hidden" id="editingGameId" name="editingId" value="" />
+          <p id="adminAuthNotice" class="admin-auth-notice hidden" role="alert"></p>
 
-            <div class="form-field">
-              <label for="gameTitleInput">Game Title</label>
-              <input type="text" id="gameTitleInput" name="title" placeholder="e.g. Slope Run" required maxlength="60" />
-            </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="adminSignInBtn">Sign in with Google</button>
+            <button type="button" class="btn btn-secondary hidden" id="adminGateSignOutBtn">Sign Out</button>
+          </div>
 
-            <div class="form-field">
-              <label for="gameCategoryInput">Category</label>
-              <div class="quick-cats" id="formQuickCats" role="group" aria-label="Quick category selection">
-                <button type="button" class="quick-cat-btn is-active" data-cat="Arcade">Arcade</button>
-                <button type="button" class="quick-cat-btn" data-cat="Puzzle">Puzzle</button>
-                <button type="button" class="quick-cat-btn" data-cat="Strategy">Strategy</button>
-                <button type="button" class="quick-cat-btn" data-cat="Action">Action</button>
-                <button type="button" class="quick-cat-btn" data-cat="Racing">Racing</button>
-                <button type="button" class="quick-cat-btn" data-cat="Sports">Sports</button>
+          <p class="admin-github-note">
+            Running on GitHub Pages? Add your <code>*.github.io</code> domain under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains to enable Admin sign-in on your live GitHub URL. Public game browsing works immediately.
+          </p>
+        </section>
+
+        <!-- Authenticated Admin Workspace -->
+        <div id="adminWorkspace" class="admin-workspace hidden">
+          <div class="admin-session-bar">
+            <p class="admin-session-text">
+              Signed in as <strong id="adminEmailDisplay"></strong> &middot; Changes publish live to all visitors
+            </p>
+            <button type="button" class="btn btn-ghost btn-sm" id="adminSignOutBtn">Sign Out</button>
+          </div>
+
+          <div class="manage-grid">
+            <form id="gameForm" class="surface-panel" novalidate>
+              <div class="form-head">
+                <h2 class="panel-title" id="formHeading">Publish Global Game</h2>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelEditBtn">Cancel Edit</button>
               </div>
-              <input
-                type="text"
-                id="gameCategoryInput"
-                name="category"
-                placeholder="Or type a custom category..."
-                value="Arcade"
-                maxlength="30"
-              />
-            </div>
 
-            <div class="form-field">
-              <label for="gameUrlInput">Iframe URL or Full &lt;iframe&gt; Embed Code</label>
-              <input
-                type="text"
-                id="gameUrlInput"
-                name="iframeSrc"
-                placeholder='https://example.com/game or <iframe src="..."></iframe>'
-                required
-              />
-            </div>
+              <input type="hidden" id="editingGameId" name="editingId" value="" />
 
-            <div class="form-row">
               <div class="form-field">
-                <label for="gameControlsInput">Controls</label>
-                <input type="text" id="gameControlsInput" name="controls" placeholder="Arrow Keys / Mouse" maxlength="80" />
+                <label for="gameTitleInput">Game Title</label>
+                <input type="text" id="gameTitleInput" name="title" placeholder="e.g. Slope Run" required maxlength="80" />
               </div>
+
               <div class="form-field">
-                <label for="gameThumbInput">Cover Image URL (Optional)</label>
+                <label for="gameCategoryInput">Category</label>
+                <div class="quick-cats" id="formQuickCats" role="group" aria-label="Quick category selection">
+                  <button type="button" class="quick-cat-btn is-active" data-cat="Arcade">Arcade</button>
+                  <button type="button" class="quick-cat-btn" data-cat="Puzzle">Puzzle</button>
+                  <button type="button" class="quick-cat-btn" data-cat="Strategy">Strategy</button>
+                  <button type="button" class="quick-cat-btn" data-cat="Action">Action</button>
+                  <button type="button" class="quick-cat-btn" data-cat="Racing">Racing</button>
+                  <button type="button" class="quick-cat-btn" data-cat="Sports">Sports</button>
+                </div>
                 <input
                   type="text"
-                  id="gameThumbInput"
-                  name="thumbnail"
-                  placeholder="./covers/game.jpg or https://..."
+                  id="gameCategoryInput"
+                  name="category"
+                  placeholder="Or type a custom category..."
+                  value="Arcade"
+                  maxlength="30"
                 />
               </div>
-            </div>
 
-            <div class="form-field">
-              <label for="gameDescInput">Short Description</label>
-              <textarea
-                id="gameDescInput"
-                name="description"
-                rows="3"
-                placeholder="Brief overview of the game objective."
-                maxlength="240"
-              ></textarea>
-            </div>
-
-            <label class="checkbox-field">
-              <input type="checkbox" id="gameFeaturedInput" name="featured" />
-              <span>Set as Featured spotlight game</span>
-            </label>
-
-            <p id="formFeedback" class="form-feedback" role="alert"></p>
-
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary" id="saveGameBtn">Add to Library</button>
-              <button type="button" class="btn btn-secondary" id="testPreviewBtn">Test Iframe</button>
-              <button type="button" class="btn btn-ghost" id="resetCustomBtn">Clear Custom</button>
-            </div>
-
-            <div id="embedPreviewWrap" class="embed-preview-wrap hidden">
-              <div class="embed-preview-head">
-                <span class="detail-label">Live Embed Preview</span>
-                <button type="button" class="custom-action-btn" id="closePreviewBtn">Close Preview</button>
+              <div class="form-field">
+                <label for="gameUrlInput">Iframe URL or Full &lt;iframe&gt; Embed Code</label>
+                <input
+                  type="text"
+                  id="gameUrlInput"
+                  name="iframeSrc"
+                  placeholder='https://example.com/game or <iframe src="..."></iframe>'
+                  maxlength="1000"
+                  required
+                />
               </div>
-              <div id="embedPreviewMount" class="embed-preview-mount"></div>
-            </div>
 
-            <div id="customGamesListWrap" class="custom-list-wrap hidden">
-              <h3 class="detail-label">Local Browser Games</h3>
-              <ul id="customGamesList" class="custom-list"></ul>
-            </div>
-          </form>
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="gameControlsInput">Controls</label>
+                  <input type="text" id="gameControlsInput" name="controls" placeholder="Arrow Keys / Mouse" maxlength="100" />
+                </div>
+                <div class="form-field">
+                  <label for="gameThumbInput">Cover Image URL (Optional)</label>
+                  <input
+                    type="text"
+                    id="gameThumbInput"
+                    name="thumbnail"
+                    placeholder="./covers/game.jpg or https://..."
+                    maxlength="500"
+                  />
+                </div>
+              </div>
 
-          <div class="surface-panel json-panel">
-            <div class="json-panel-head">
-              <div>
-                <h2 class="panel-title">games.json Output</h2>
-                <p class="panel-note">Clean JSON ready to commit to GitHub. Drop a .json file here to import.</p>
+              <div class="form-field">
+                <label for="gameDescInput">Short Description</label>
+                <textarea
+                  id="gameDescInput"
+                  name="description"
+                  rows="3"
+                  placeholder="Brief overview of the game objective."
+                  maxlength="300"
+                ></textarea>
               </div>
-              <div class="json-actions">
-                <button type="button" class="btn btn-secondary" id="copyJsonBtn">Copy JSON</button>
-                <button type="button" class="btn btn-primary" id="downloadJsonBtn">Download JSON</button>
+
+              <label class="checkbox-field">
+                <input type="checkbox" id="gameFeaturedInput" name="featured" />
+                <span>Set as Featured spotlight game</span>
+              </label>
+
+              <p id="formFeedback" class="form-feedback" role="alert"></p>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="saveGameBtn">Publish Globally</button>
+                <button type="button" class="btn btn-secondary" id="testPreviewBtn">Test Iframe</button>
               </div>
-            </div>
-            <div id="jsonDropZone" class="drop-zone">
-              <pre class="json-preview"><code id="jsonPreviewCode"></code></pre>
+
+              <div id="embedPreviewWrap" class="embed-preview-wrap hidden">
+                <div class="embed-preview-head">
+                  <span class="detail-label">Live Embed Preview</span>
+                  <button type="button" class="custom-action-btn" id="closePreviewBtn">Close Preview</button>
+                </div>
+                <div id="embedPreviewMount" class="embed-preview-mount"></div>
+              </div>
+
+              <div id="customGamesListWrap" class="custom-list-wrap hidden">
+                <h3 class="detail-label">Published Global Games</h3>
+                <ul id="customGamesList" class="custom-list"></ul>
+              </div>
+            </form>
+
+            <div class="surface-panel json-panel">
+              <div class="json-panel-head">
+                <div>
+                  <h2 class="panel-title">games.json Backup &amp; Batch Import</h2>
+                  <p class="panel-note">Drop a .json file here to publish multiple games globally, or export a GitHub backup.</p>
+                </div>
+                <div class="json-actions">
+                  <button type="button" class="btn btn-secondary" id="copyJsonBtn">Copy JSON</button>
+                  <button type="button" class="btn btn-primary" id="downloadJsonBtn">Download JSON</button>
+                </div>
+              </div>
+              <div id="jsonDropZone" class="drop-zone">
+                <pre class="json-preview"><code id="jsonPreviewCode"></code></pre>
+              </div>
             </div>
           </div>
         </div>
@@ -429,8 +462,8 @@
         </section>
 
         <section class="drawer-section">
-          <h3 class="detail-label">Local Data</h3>
-          <p class="panel-note">Favorites, play history, and custom games are stored only in this browser.</p>
+          <h3 class="detail-label">Local Browser Data</h3>
+          <p class="panel-note">Favorites and play history are saved only in this browser. Published games sync automatically for everyone.</p>
           <div class="form-actions">
             <button type="button" class="btn btn-secondary btn-sm" id="clearHistoryBtn">Clear History</button>
             <button type="button" class="btn btn-secondary btn-sm" id="clearFavoritesBtn">Clear Favorites</button>

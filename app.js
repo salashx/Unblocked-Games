@@ -50,7 +50,7 @@
 
   const state = {
     baseGames: [],
-    customGames: [],
+    cloudGames: [],
     favorites: new Set(),
     recent: [],
     playStats: {},
@@ -74,7 +74,16 @@
     sessionSeconds: 0,
     sessionTimer: null,
     toastTimer: null,
-    confirmResetArmed: false,
+    firebase: null,
+    cloudReady: false,
+    cloudError: '',
+    authReady: false,
+    user: null,
+    isAdmin: false,
+    authNotice: '',
+    isSaving: false,
+    unsubscribeGames: null,
+    unsubscribeAuth: null,
   };
 
   const dom = {
@@ -91,7 +100,7 @@
     heroMedia: document.getElementById('heroMedia'),
     emptyHeroSection: document.getElementById('emptyHeroSection'),
     emptyHeroAddBtn: document.getElementById('emptyHeroAddBtn'),
-    emptyHeroImportBtn: document.getElementById('emptyHeroImportBtn'),
+    emptyHeroSignInBtn: document.getElementById('emptyHeroSignInBtn'),
     schemaFormatButtons: Array.from(document.querySelectorAll('#schemaFormatGroup .seg-btn')),
     copySchemaBtn: document.getElementById('copySchemaBtn'),
     schemaExampleCode: document.getElementById('schemaExampleCode'),
@@ -131,6 +140,14 @@
     importJsonInput: document.getElementById('importJsonInput'),
     triggerImportBtn: document.getElementById('triggerImportBtn'),
     closeManageViewBtn: document.getElementById('closeManageViewBtn'),
+    adminGatePanel: document.getElementById('adminGatePanel'),
+    adminGateDesc: document.getElementById('adminGateDesc'),
+    adminAuthNotice: document.getElementById('adminAuthNotice'),
+    adminSignInBtn: document.getElementById('adminSignInBtn'),
+    adminGateSignOutBtn: document.getElementById('adminGateSignOutBtn'),
+    adminWorkspace: document.getElementById('adminWorkspace'),
+    adminEmailDisplay: document.getElementById('adminEmailDisplay'),
+    adminSignOutBtn: document.getElementById('adminSignOutBtn'),
     gameForm: document.getElementById('gameForm'),
     formHeading: document.getElementById('formHeading'),
     cancelEditBtn: document.getElementById('cancelEditBtn'),
@@ -145,7 +162,6 @@
     gameFeaturedInput: document.getElementById('gameFeaturedInput'),
     saveGameBtn: document.getElementById('saveGameBtn'),
     testPreviewBtn: document.getElementById('testPreviewBtn'),
-    resetCustomBtn: document.getElementById('resetCustomBtn'),
     formFeedback: document.getElementById('formFeedback'),
     embedPreviewWrap: document.getElementById('embedPreviewWrap'),
     closePreviewBtn: document.getElementById('closePreviewBtn'),
@@ -322,7 +338,7 @@
   function getAllGames() {
     const byId = new Map();
     state.baseGames.forEach((g) => byId.set(g.id, g));
-    state.customGames.forEach((g) => byId.set(g.id, g));
+    state.cloudGames.forEach((g) => byId.set(g.id, g));
     return Array.from(byId.values());
   }
 
@@ -739,7 +755,9 @@
     if (category && category !== 'All') {
       syncFormCategory(category);
     }
-    dom.gameTitleInput.focus();
+    if (state.isAdmin && dom.gameTitleInput) {
+      dom.gameTitleInput.focus();
+    }
   }
 
   function renderEmptyState(title, message, buttons = []) {
@@ -790,8 +808,8 @@
     dom.gamesGrid.innerHTML = '';
 
     if (state.loadError && allGames.length === 0) {
-      renderEmptyState('Unable to read games.json', state.loadError, [
-        { label: 'Open Catalog Manager', primary: true, onClick: () => setActiveView('manage') },
+      renderEmptyState('Unable to load catalog', state.loadError, [
+        { label: 'Open Admin Panel', primary: true, onClick: () => setActiveView('manage') },
       ]);
       return;
     }
@@ -818,33 +836,44 @@
         );
       } else if (isFilteringCategory) {
         const cat = state.activeCategory;
+        const buttons = [
+          {
+            label: 'Show All Categories',
+            primary: !state.isAdmin,
+            onClick: () => {
+              state.activeCategory = 'All';
+              renderCatalog();
+            },
+          },
+        ];
+        if (state.isAdmin) {
+          buttons.unshift({
+            label: `Publish ${cat} Game`,
+            primary: true,
+            onClick: () => openManageWithCategory(cat),
+          });
+        } else {
+          buttons.push({
+            label: 'Open Admin Panel',
+            primary: false,
+            onClick: () => openManageWithCategory(cat),
+          });
+        }
         renderEmptyState(
           `No ${cat} games yet`,
-          `Add an iframe game under the ${cat} category or switch back to All categories.`,
-          [
-            {
-              label: `Add ${cat} Game`,
-              primary: true,
-              onClick: () => openManageWithCategory(cat),
-            },
-            {
-              label: 'Show All Categories',
-              primary: false,
-              onClick: () => {
-                state.activeCategory = 'All';
-                renderCatalog();
-              },
-            },
-          ]
+          state.isAdmin
+            ? `Publish a global ${cat} game in the Admin panel or switch back to All categories.`
+            : `No games have been published under ${cat} yet. Switch back to All categories or sign in as Admin to add one.`,
+          buttons
         );
       } else if (allGames.length === 0) {
         if (state.activeView === 'catalog') {
           dom.catalogStatus.classList.add('hidden');
         } else {
           renderEmptyState(
-            'Your library is empty',
-            'Add iframe games in the Catalog Manager or edit games.json to start playing.',
-            [{ label: 'Add Your First Game', primary: true, onClick: () => setActiveView('manage') }]
+            'No games published yet',
+            'Sign in under Admin to publish iframe games across the whole website.',
+            [{ label: 'Open Admin Panel', primary: true, onClick: () => setActiveView('manage') }]
           );
         }
       } else if (state.activeView === 'favorites') {
@@ -1046,13 +1075,13 @@
     dom.gameForm.reset();
     dom.editingGameId.value = '';
     syncFormCategory('Arcade');
-    dom.formHeading.textContent = 'Add Iframe Game';
-    dom.saveGameBtn.textContent = 'Add to Library';
+    dom.formHeading.textContent = 'Publish Global Game';
+    dom.saveGameBtn.textContent = 'Publish Globally';
     dom.cancelEditBtn.classList.add('hidden');
     closeEmbedPreview();
   }
 
-  function startEditCustomGame(game) {
+  function startEditCloudGame(game) {
     dom.editingGameId.value = game.id;
     dom.gameTitleInput.value = game.title;
     syncFormCategory(game.category);
@@ -1062,7 +1091,7 @@
     dom.gameDescInput.value = game.description;
     dom.gameFeaturedInput.checked = Boolean(game.featured);
     dom.formHeading.textContent = `Edit "${game.title}"`;
-    dom.saveGameBtn.textContent = 'Save Changes';
+    dom.saveGameBtn.textContent = 'Save Global Changes';
     dom.cancelEditBtn.classList.remove('hidden');
     dom.formFeedback.textContent = '';
     dom.gameTitleInput.focus();
@@ -1073,17 +1102,107 @@
     dom.embedPreviewMount.innerHTML = '';
   }
 
+  function formatAuthError(error) {
+    const code = error && error.code ? String(error.code) : '';
+    const msg = error instanceof Error ? error.message : String(error || '');
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return 'Sign-in window was closed before completing login.';
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+    }
+    if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
+      return 'This domain is not authorized yet. Add your GitHub Pages domain under Firebase Console -> Authentication -> Settings -> Authorized domains.';
+    }
+    return msg || 'Unable to sign in right now. Please try again.';
+  }
+
+  function formatCloudWriteError(error) {
+    const msg = error instanceof Error ? error.message : String(error || '');
+    if (msg.includes('Quota exceeded')) {
+      return 'Daily database quota reached. Quota resets tomorrow at midnight Pacific.';
+    }
+    if (msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied')) {
+      return 'Permission denied. Make sure you are signed in with a verified Admin Google account.';
+    }
+    return msg || 'Could not save changes to the global catalog.';
+  }
+
+  async function handleAdminSignIn() {
+    if (!state.firebase || !state.cloudReady) {
+      state.authNotice =
+        state.cloudError ||
+        'Cloud database configuration is unavailable. Ensure firebase-applet-config.json is present next to index.html.';
+      renderManageView();
+      return;
+    }
+
+    state.authNotice = '';
+    dom.adminSignInBtn.disabled = true;
+    dom.adminSignInBtn.textContent = 'Signing in...';
+    try {
+      await state.firebase.signInAdmin();
+    } catch (error) {
+      state.authNotice = formatAuthError(error);
+      renderManageView();
+    } finally {
+      dom.adminSignInBtn.disabled = false;
+      dom.adminSignInBtn.textContent = 'Sign in with Google';
+    }
+  }
+
+  async function handleAdminSignOut() {
+    if (!state.firebase) return;
+    try {
+      await state.firebase.signOutAdmin();
+      state.authNotice = '';
+      resetFormMode();
+      showToast('Signed out of Admin');
+    } catch {
+      showToast('Could not sign out');
+    }
+  }
+
   function renderManageView() {
+    const canAdmin = Boolean(state.cloudReady && state.isAdmin && state.user);
+    dom.adminGatePanel.classList.toggle('hidden', canAdmin);
+    dom.adminWorkspace.classList.toggle('hidden', !canAdmin);
+    dom.triggerImportBtn.classList.toggle('hidden', !canAdmin);
+
+    if (!canAdmin) {
+      const signedInNonAdmin = Boolean(state.user && state.authReady && !state.isAdmin);
+      dom.adminGateSignOutBtn.classList.toggle('hidden', !signedInNonAdmin);
+      dom.adminSignInBtn.textContent = signedInNonAdmin ? 'Switch Google Account' : 'Sign in with Google';
+
+      let notice = state.authNotice;
+      if (!notice && !state.cloudReady && state.cloudError) {
+        notice = state.cloudError;
+      } else if (!notice && signedInNonAdmin) {
+        const email = state.user.email || 'This account';
+        notice = `${email} is not authorized as a WaffleGames Admin. Sign in with the authorized Admin Google account.`;
+      }
+
+      if (notice) {
+        dom.adminAuthNotice.textContent = notice;
+        dom.adminAuthNotice.classList.remove('hidden');
+      } else {
+        dom.adminAuthNotice.textContent = '';
+        dom.adminAuthNotice.classList.add('hidden');
+      }
+      return;
+    }
+
+    dom.adminEmailDisplay.textContent = state.user.email || 'Admin';
     dom.jsonPreviewCode.textContent = JSON.stringify(getCleanExportPayload(), null, 2);
     dom.customGamesList.innerHTML = '';
 
-    if (state.customGames.length === 0) {
+    if (state.cloudGames.length === 0) {
       dom.customGamesListWrap.classList.add('hidden');
       return;
     }
 
     dom.customGamesListWrap.classList.remove('hidden');
-    state.customGames.forEach((game) => {
+    state.cloudGames.forEach((game) => {
       const li = document.createElement('li');
       li.className = 'custom-list-item';
 
@@ -1103,18 +1222,26 @@
       editBtn.type = 'button';
       editBtn.className = 'custom-action-btn';
       editBtn.textContent = 'Edit';
-      editBtn.addEventListener('click', () => startEditCustomGame(game));
+      editBtn.addEventListener('click', () => startEditCloudGame(game));
 
       const removeBtn = document.createElement('button');
       removeBtn.type = 'button';
       removeBtn.className = 'custom-action-btn is-danger';
-      removeBtn.textContent = 'Remove';
-      removeBtn.addEventListener('click', () => {
-        state.customGames = state.customGames.filter((g) => g.id !== game.id);
-        writeStorage(STORAGE_KEYS.customGames, state.customGames);
-        if (dom.editingGameId.value === game.id) resetFormMode();
-        showToast(`Removed "${game.title}"`);
-        renderManageView();
+      removeBtn.textContent = 'Delete';
+      removeBtn.addEventListener('click', async () => {
+        if (state.isSaving || !state.firebase) return;
+        removeBtn.disabled = true;
+        removeBtn.textContent = 'Deleting...';
+        try {
+          await state.firebase.deleteGlobalGame(game.id);
+          if (dom.editingGameId.value === game.id) resetFormMode();
+          showToast(`Deleted "${game.title}" globally`);
+        } catch (error) {
+          dom.formFeedback.textContent = formatCloudWriteError(error);
+          dom.formFeedback.classList.add('is-error');
+          removeBtn.disabled = false;
+          removeBtn.textContent = 'Delete';
+        }
       });
 
       actions.append(playBtn, editBtn, removeBtn);
@@ -1123,18 +1250,26 @@
     });
   }
 
-  function handleGameFormSubmit(event) {
+  async function handleGameFormSubmit(event) {
     event.preventDefault();
-    const title = dom.gameTitleInput.value.trim();
-    const category = dom.gameCategoryInput.value.trim() || 'Arcade';
-    const controls = dom.gameControlsInput.value.trim() || 'Keyboard or Mouse';
-    const rawIframe = dom.gameUrlInput.value.trim();
-    const rawThumb = dom.gameThumbInput.value.trim();
-    const description = dom.gameDescInput.value.trim() || 'Unblocked game loaded via iframe.';
-    const featured = dom.gameFeaturedInput.checked;
-    const editingId = dom.editingGameId.value.trim();
+    if (state.isSaving) return;
 
     dom.formFeedback.classList.remove('is-error');
+
+    if (!state.isAdmin || !state.firebase) {
+      dom.formFeedback.textContent = 'Admin sign-in is required to publish global games.';
+      dom.formFeedback.classList.add('is-error');
+      return;
+    }
+
+    const title = dom.gameTitleInput.value.trim().slice(0, 80);
+    const category = (dom.gameCategoryInput.value.trim() || 'Arcade').slice(0, 30);
+    const controls = (dom.gameControlsInput.value.trim() || 'Keyboard or Mouse').slice(0, 100);
+    const rawIframe = dom.gameUrlInput.value.trim();
+    const rawThumb = dom.gameThumbInput.value.trim();
+    const description = (dom.gameDescInput.value.trim() || 'Unblocked game loaded via iframe.').slice(0, 300);
+    const featured = dom.gameFeaturedInput.checked;
+    const editingId = dom.editingGameId.value.trim();
 
     if (!title) {
       dom.formFeedback.textContent = 'Please enter a game title.';
@@ -1155,66 +1290,46 @@
       return;
     }
 
-    if (featured) {
-      state.customGames = state.customGames.map((g) => ({ ...g, featured: false }));
-    }
+    state.isSaving = true;
+    dom.saveGameBtn.disabled = true;
+    dom.saveGameBtn.textContent = editingId ? 'Saving...' : 'Publishing...';
 
-    if (editingId) {
-      state.customGames = state.customGames.map((g) =>
-        g.id === editingId
-          ? {
-              ...g,
-              title,
-              category,
-              controls,
-              description,
-              featured,
-              thumbnail: rawThumb,
-              iframe: {
-                ...g.iframe,
-                src: parsedIframe.src,
-                title: parsedIframe.title || `${title} Game`,
-                allow: parsedIframe.allow || 'fullscreen; autoplay',
-              },
-            }
-          : g
+    try {
+      const savedId = await state.firebase.saveGlobalGame(
+        {
+          title,
+          category,
+          controls,
+          description,
+          featured,
+          thumbnail: rawThumb,
+          iframeSrc: parsedIframe.src,
+          iframeTitle: parsedIframe.title || `${title} Game`,
+          iframeAllow: parsedIframe.allow || 'fullscreen; autoplay',
+          iframeSandbox:
+            parsedIframe.sandbox ||
+            'allow-scripts allow-same-origin allow-forms allow-pointer-lock',
+        },
+        editingId
       );
-      writeStorage(STORAGE_KEYS.customGames, state.customGames);
+
+      if (featured) {
+        await state.firebase.clearOtherFeaturedGames(savedId, state.cloudGames);
+      }
+
       resetFormMode();
-      dom.formFeedback.textContent = `Updated "${title}".`;
-      showToast(`Updated "${title}"`);
-      renderManageView();
-      return;
+      dom.formFeedback.textContent = editingId
+        ? `Updated "${title}" across the site.`
+        : `Published "${title}" across WaffleGames for all visitors.`;
+      showToast(editingId ? `Updated "${title}" globally` : `Published "${title}" globally`);
+    } catch (error) {
+      dom.formFeedback.textContent = formatCloudWriteError(error);
+      dom.formFeedback.classList.add('is-error');
+    } finally {
+      state.isSaving = false;
+      dom.saveGameBtn.disabled = false;
+      dom.saveGameBtn.textContent = dom.editingGameId.value ? 'Save Global Changes' : 'Publish Globally';
     }
-
-    const slug = title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-
-    const newGame = {
-      id: `${slug || 'game'}-${Date.now().toString(36)}`,
-      title,
-      category,
-      featured,
-      custom: true,
-      description,
-      controls,
-      thumbnail: rawThumb,
-      iframe: {
-        src: parsedIframe.src,
-        title: parsedIframe.title || `${title} Game`,
-        allow: parsedIframe.allow || 'fullscreen; autoplay',
-        sandbox: 'allow-scripts allow-same-origin allow-forms allow-pointer-lock',
-      },
-    };
-
-    state.customGames.push(newGame);
-    writeStorage(STORAGE_KEYS.customGames, state.customGames);
-    resetFormMode();
-    dom.formFeedback.textContent = `Added "${title}" to your catalog.`;
-    showToast(`Added "${title}"`);
-    renderManageView();
   }
 
   function handleTestPreview() {
@@ -1238,7 +1353,12 @@
     dom.embedPreviewWrap.classList.remove('hidden');
   }
 
-  function importGamesFromJsonText(jsonText) {
+  async function importGamesFromJsonText(jsonText) {
+    if (!state.isAdmin || !state.firebase) {
+      showToast('Sign in as Admin to import games globally');
+      return;
+    }
+
     try {
       const parsed = JSON.parse(String(jsonText || ''));
       const rawList = Array.isArray(parsed)
@@ -1248,35 +1368,54 @@
           : null;
       if (!rawList) throw new Error('Expected a JSON object with a "games" array.');
 
-      const validGames = rawList.map((item) => normalizeGameEntry(item, true)).filter(Boolean);
+      const validGames = rawList
+        .slice(0, 50)
+        .map((item) => normalizeGameEntry(item, false))
+        .filter(Boolean);
       if (validGames.length === 0) {
         showToast('No valid iframe game entries found in file');
         return;
       }
 
-      const existingIds = new Set(state.customGames.map((g) => g.id));
+      const existingIds = new Set(state.cloudGames.map((g) => g.id));
       let addedCount = 0;
-      validGames.forEach((game) => {
-        if (!existingIds.has(game.id)) {
-          state.customGames.push(game);
-          existingIds.add(game.id);
-          addedCount += 1;
-        }
-      });
 
-      writeStorage(STORAGE_KEYS.customGames, state.customGames);
-      showToast(`Imported ${addedCount} ${addedCount === 1 ? 'game' : 'games'}`);
-      if (state.activeView === 'manage') renderManageView();
-      else renderCatalog();
-    } catch {
-      showToast('Invalid JSON file format');
+      for (const game of validGames) {
+        const candidateId = state.firebase.sanitizeDocumentId(game.id);
+        if (existingIds.has(candidateId)) continue;
+        await state.firebase.saveGlobalGame({
+          id: candidateId,
+          title: game.title,
+          category: game.category,
+          description: game.description,
+          controls: game.controls,
+          thumbnail: game.thumbnail,
+          featured: game.featured,
+          iframeSrc: game.iframe.src,
+          iframeTitle: game.iframe.title,
+          iframeAllow: game.iframe.allow,
+          iframeSandbox: game.iframe.sandbox,
+        });
+        existingIds.add(candidateId);
+        addedCount += 1;
+      }
+
+      showToast(
+        addedCount > 0
+          ? `Published ${addedCount} ${addedCount === 1 ? 'game' : 'games'} globally`
+          : 'All games in file are already published'
+      );
+    } catch (error) {
+      showToast(formatCloudWriteError(error));
     }
   }
 
   function handleImportJsonFile(file) {
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => importGamesFromJsonText(reader.result);
+    reader.onload = () => {
+      importGamesFromJsonText(reader.result);
+    };
     reader.readAsText(file);
   }
 
@@ -1332,7 +1471,8 @@
         return;
       }
     }
-    const view = hash.replace('#', '');
+    const rawView = hash.replace('#', '');
+    const view = rawView === 'admin' ? 'manage' : rawView;
     if (['catalog', 'favorites', 'recent', 'manage'].includes(view)) {
       setActiveView(view, false);
     } else {
@@ -1354,7 +1494,16 @@
     });
 
     dom.emptyHeroAddBtn.addEventListener('click', () => setActiveView('manage'));
-    dom.emptyHeroImportBtn.addEventListener('click', () => dom.importJsonInput.click());
+    dom.emptyHeroSignInBtn.addEventListener('click', () => {
+      setActiveView('manage');
+      if (!state.isAdmin) {
+        handleAdminSignIn();
+      }
+    });
+
+    dom.adminSignInBtn.addEventListener('click', handleAdminSignIn);
+    dom.adminSignOutBtn.addEventListener('click', handleAdminSignOut);
+    dom.adminGateSignOutBtn.addEventListener('click', handleAdminSignOut);
 
     dom.schemaFormatButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1549,29 +1698,6 @@
     dom.testPreviewBtn.addEventListener('click', handleTestPreview);
     dom.closePreviewBtn.addEventListener('click', closeEmbedPreview);
 
-    dom.resetCustomBtn.addEventListener('click', () => {
-      if (!state.customGames.length) {
-        showToast('No custom games to clear');
-        return;
-      }
-      if (!state.confirmResetArmed) {
-        state.confirmResetArmed = true;
-        dom.resetCustomBtn.textContent = 'Confirm Clear';
-        setTimeout(() => {
-          state.confirmResetArmed = false;
-          dom.resetCustomBtn.textContent = 'Clear Custom';
-        }, 3500);
-        return;
-      }
-      state.confirmResetArmed = false;
-      dom.resetCustomBtn.textContent = 'Clear Custom';
-      state.customGames = [];
-      writeStorage(STORAGE_KEYS.customGames, []);
-      resetFormMode();
-      showToast('Cleared all custom browser games');
-      renderManageView();
-    });
-
     dom.copyJsonBtn.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(dom.jsonPreviewCode.textContent || '');
@@ -1629,19 +1755,82 @@
     });
   }
 
+  async function initCloudSync() {
+    try {
+      const fb = await import('./firebase-client.js');
+      state.firebase = fb;
+      const status = await fb.initFirebase();
+      state.cloudReady = status.ready;
+      state.cloudError = status.error || '';
+
+      if (!status.ready) {
+        state.authReady = true;
+        if (state.activeView === 'manage') renderManageView();
+        return;
+      }
+
+      state.unsubscribeAuth = fb.subscribeAuth(async (user) => {
+        state.user = user;
+        state.authNotice = '';
+        if (user) {
+          try {
+            state.isAdmin = await fb.checkIsAdmin(user);
+          } catch {
+            state.isAdmin = false;
+          }
+        } else {
+          state.isAdmin = false;
+        }
+        state.authReady = true;
+        if (state.activeView === 'manage') {
+          renderManageView();
+        } else if (!dom.catalogView.classList.contains('hidden')) {
+          renderCatalog();
+        }
+      });
+
+      state.unsubscribeGames = fb.subscribePublishedGames(
+        (cloudList) => {
+          state.cloudGames = cloudList;
+          state.loadError = '';
+          if (state.activeView === 'manage') {
+            renderManageView();
+          } else if (state.activeGameId) {
+            renderRelatedGames(state.activeGameId);
+          } else {
+            renderCatalog();
+          }
+          if (window.location.hash.startsWith('#play=') && !state.activeGameId) {
+            applyRouteFromHash();
+          }
+        },
+        () => {
+          if (state.baseGames.length === 0 && state.cloudGames.length === 0) {
+            state.loadError = 'Unable to sync global games from the cloud right now.';
+            if (!dom.catalogView.classList.contains('hidden')) {
+              renderCatalog();
+            }
+          }
+        }
+      );
+    } catch {
+      state.cloudReady = false;
+      state.authReady = true;
+      state.cloudError =
+        'Cloud module could not load. Serve WaffleGames over HTTPS (such as GitHub Pages) to use global Admin publishing.';
+      if (state.activeView === 'manage') renderManageView();
+    }
+  }
+
   async function init() {
     const savedFavs = readStorageWithLegacy(STORAGE_KEYS.favorites, LEGACY_KEYS.favorites, []);
     const savedRecent = readStorageWithLegacy(STORAGE_KEYS.recent, LEGACY_KEYS.recent, []);
-    const savedCustom = readStorageWithLegacy(STORAGE_KEYS.customGames, LEGACY_KEYS.customGames, []);
     const savedStats = readStorage(STORAGE_KEYS.playStats, {});
     const savedPrefs = readStorage(STORAGE_KEYS.prefs, {});
 
     state.favorites = new Set(Array.isArray(savedFavs) ? savedFavs : []);
     state.recent = Array.isArray(savedRecent) ? savedRecent : [];
     state.playStats = savedStats && typeof savedStats === 'object' ? savedStats : {};
-    state.customGames = (Array.isArray(savedCustom) ? savedCustom : [])
-      .map((g) => normalizeGameEntry(g, true))
-      .filter(Boolean);
     state.prefs = {
       ...state.prefs,
       ...(savedPrefs && typeof savedPrefs === 'object' ? savedPrefs : {}),
@@ -1666,12 +1855,16 @@
       state.loadError = '';
     } catch {
       state.baseGames = [];
-      state.loadError =
-        'Could not load ./games.json. Verify games.json is next to index.html or import a JSON file.';
     }
 
     applyRouteFromHash();
+    initCloudSync();
   }
+
+  window.addEventListener('beforeunload', () => {
+    if (typeof state.unsubscribeGames === 'function') state.unsubscribeGames();
+    if (typeof state.unsubscribeAuth === 'function') state.unsubscribeAuth();
+  });
 
   init();
 })();

@@ -18,12 +18,14 @@ export default defineConfig(() => {
           const distDir = path.resolve(__dirname, 'dist');
           if (!fs.existsSync(distDir)) return;
 
-          ['app.js', 'games.json', '.nojekyll'].forEach((file) => {
-            const srcPath = path.resolve(__dirname, file);
-            if (fs.existsSync(srcPath)) {
-              fs.copyFileSync(srcPath, path.resolve(distDir, file));
+          ['app.js', 'firebase-client.js', 'firebase-applet-config.json', 'games.json', '.nojekyll'].forEach(
+            (file) => {
+              const srcPath = path.resolve(__dirname, file);
+              if (fs.existsSync(srcPath)) {
+                fs.copyFileSync(srcPath, path.resolve(distDir, file));
+              }
             }
-          });
+          );
         },
       },
     ],

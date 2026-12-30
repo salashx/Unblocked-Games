@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "Game": {
+      "title": "Game",
+      "description": "A globally published iframe game entry in the WaffleGames catalog.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Display title of the game."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Category label used for catalog filtering (e.g., Arcade, Puzzle, Strategy, Action)."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Short summary displayed on cards and in the player overview."
+        },
+        "controls": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Control scheme summary shown to players."
+        },
+        "thumbnail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^$|^https?://[^\\s]+$|^\\./[^\\s]+$",
+          "description": "Optional cover artwork URL (https/http or relative path)."
+        },
+        "iframeSrc": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^(https?://|\\./)[^\\s]+$",
+          "description": "Safe iframe URL for embedding the game."
+        },
+        "iframeTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Accessible iframe title attribute."
+        },
+        "iframeAllow": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Iframe feature policy allow attribute."
+        },
+        "iframeSandbox": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Iframe sandbox attribute."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether this game is highlighted in the featured spotlight."
+        },
+        "isPublished": {
+          "type": "boolean",
+          "description": "Controls global public visibility in the catalog."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the admin who created this entry (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the game was added (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the game was last updated."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "description",
+        "controls",
+        "thumbnail",
+        "iframeSrc",
+        "iframeTitle",
+        "iframeAllow",
+        "iframeSandbox",
+        "featured",
+        "isPublished",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Server-verified administrator grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the granted admin."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Role value, strictly restricted to 'admin'."
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the bootstrap admin who granted this role (immutable)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the grant was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the grant was last updated."
+        }
+      },
+      "required": ["uid", "role", "grantedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/games/{gameId}": {
+      "schema": { "$ref": "#/entities/Game" },
+      "description": "Global catalog of published iframe games readable by all visitors and writable exclusively by verified admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin role grants keyed by user UID; only the bootstrap admin can manage grants."
+    }
+  }
+}

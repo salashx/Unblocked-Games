@@ -1,0 +1,184 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'chengniansun@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSafeEmbedUrl(url) {
+      return url is string
+        && url.size() >= 1
+        && url.size() <= 1000
+        && url.matches('^(https?://|\\./)[^\\s]+$');
+    }
+
+    function isSafeOptionalThumb(url) {
+      return url is string
+        && url.size() <= 500
+        && (url.size() == 0 || url.matches('^(https?://|\\./)[^\\s]+$'));
+    }
+
+    // Validation Blueprints (synchronized with firebase-blueprint.json)
+    function isValidGame(data) {
+      return data.keys().hasAll([
+          'title',
+          'category',
+          'description',
+          'controls',
+          'thumbnail',
+          'iframeSrc',
+          'iframeTitle',
+          'iframeAllow',
+          'iframeSandbox',
+          'featured',
+          'isPublished',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title',
+          'category',
+          'description',
+          'controls',
+          'thumbnail',
+          'iframeSrc',
+          'iframeTitle',
+          'iframeAllow',
+          'iframeSandbox',
+          'featured',
+          'isPublished',
+          'createdBy',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 30
+        && data.description is string && data.description.size() <= 300
+        && data.controls is string && data.controls.size() <= 100
+        && isSafeOptionalThumb(data.thumbnail)
+        && isSafeEmbedUrl(data.iframeSrc)
+        && data.iframeTitle is string && data.iframeTitle.size() >= 1 && data.iframeTitle.size() <= 100
+        && data.iframeAllow is string && data.iframeAllow.size() <= 120
+        && data.iframeSandbox is string && data.iframeSandbox.size() <= 200
+        && data.featured is bool
+        && data.isPublished is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data, adminUid) {
+      return data.keys().hasAll(['uid', 'role', 'grantedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'role', 'grantedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == adminUid
+        && data.role is string && data.role == 'admin'
+        && isValidId(data.grantedBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection 1: Global Games Catalog
+    match /games/{gameId} {
+      allow get: if isValidId(gameId) && (resource == null || existing().isPublished == true || isAdmin());
+
+      allow list: if existing().isPublished == true || isAdmin();
+
+      allow create: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isVerifiedUser()
+        && isValidId(gameId)
+        && isValidGame(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'category',
+            'description',
+            'controls',
+            'thumbnail',
+            'iframeSrc',
+            'iframeTitle',
+            'iframeAllow',
+            'iframeSandbox',
+            'featured',
+            'isPublished',
+            'updatedAt'
+          ])
+        )
+        && isAdmin();
+
+      allow delete: if isVerifiedUser()
+        && isValidId(gameId)
+        && isAdmin();
+    }
+
+    // Collection 2: Explicit Admin Grants
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser()
+        && isValidId(adminUid)
+        && (request.auth.uid == adminUid || isBootstrapAdmin());
+
+      allow list: if isBootstrapAdmin() && existing().role == 'admin';
+
+      allow create: if isBootstrapAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isBootstrapAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().grantedBy == existing().grantedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']);
+
+      allow delete: if isBootstrapAdmin() && isValidId(adminUid);
+    }
+  }
+}

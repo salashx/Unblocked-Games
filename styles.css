@@ -233,6 +233,12 @@ textarea {
   transform: translateY(1px);
 }
 
+.btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .btn-sm {
   min-height: 34px;
   padding: 6px 12px;
@@ -1085,6 +1091,70 @@ textarea {
 .page-subtitle code {
   font-family: var(--font-mono);
   color: var(--text-primary);
+}
+
+.admin-gate-panel {
+  max-width: 640px;
+  padding: 32px;
+  gap: 20px;
+}
+
+.admin-gate-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-auth-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.admin-github-note {
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.825rem;
+  color: var(--text-muted);
+}
+
+.admin-github-note code {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+}
+
+.admin-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.admin-session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+}
+
+.admin-session-text {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.admin-session-text strong {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .manage-grid {
