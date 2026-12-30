@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ArcadeDeck — Unblocked Browser Games</title>
     <meta
       name="description"
-      content="Fast, unblocked browser games portal powered by a JSON iframe catalog with instant play, favorites, search, and custom game embeds."
+      content="Fast, unblocked browser games portal powered by a JSON iframe catalog with instant play, favorites, search, theater player, tab cloak, and catalog manager."
     />
     <meta property="og:title" content="ArcadeDeck — Unblocked Browser Games" />
     <meta
       property="og:description"
-      content="Fast, unblocked browser games portal powered by a JSON iframe catalog with instant play, favorites, search, and custom game embeds."
+      content="Fast, unblocked browser games portal powered by a JSON iframe catalog with instant play, favorites, search, theater player, tab cloak, and catalog manager."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -32,7 +32,7 @@
           <button type="button" class="nav-link is-active" data-view="catalog">Catalog</button>
           <button type="button" class="nav-link" data-view="favorites">Favorites</button>
           <button type="button" class="nav-link" data-view="recent">Recent</button>
-          <button type="button" class="nav-link" data-view="add">Add Game</button>
+          <button type="button" class="nav-link" data-view="manage">Manage</button>
         </nav>
 
         <div class="topbar-action">
@@ -44,6 +44,7 @@
     <main class="main-shell">
       <!-- Catalog / Browse View -->
       <section id="catalogView" class="container view-section">
+        <!-- Featured Spotlight Hero (shown when games exist) -->
         <section id="heroSection" class="hero-split hidden" aria-label="Featured game">
           <div class="hero-copy">
             <p class="kicker" id="heroMeta">Featured · Instant Play</p>
@@ -58,46 +59,102 @@
           <div class="hero-media" id="heroMedia"></div>
         </section>
 
-        <section class="toolbar" aria-label="Filter and search games">
-          <div class="toolbar-left">
-            <h2 class="section-heading" id="catalogHeading">All Games</h2>
-            <span class="count-label" id="catalogCount">0 titles</span>
+        <!-- Clean Onboarding Hero (shown when games.json is empty) -->
+        <section id="emptyHeroSection" class="onboarding-split" aria-label="Getting started">
+          <div class="onboarding-copy">
+            <p class="kicker">JSON Iframe Portal · GitHub Pages Ready</p>
+            <h1 class="hero-title">Your Unblocked Games Library</h1>
+            <p class="hero-desc">
+              Store each game as an iframe entry in <code>games.json</code> or add embeds right in your browser. Everything loads fast with zero dependencies, keyboard shortcuts, fullscreen theater mode, and tab cloaking.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary btn-lg" id="emptyHeroAddBtn">Add Your First Game</button>
+              <button type="button" class="btn btn-secondary btn-lg" id="emptyHeroImportBtn">Import games.json</button>
+            </div>
           </div>
 
-          <div class="toolbar-controls">
-            <div class="search-wrap">
-              <label for="searchInput" class="sr-only">Search games</label>
-              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <input
-                type="search"
-                id="searchInput"
-                class="search-input"
-                placeholder="Search games..."
-                autocomplete="off"
-              />
+          <div class="schema-card">
+            <div class="schema-head">
+              <span class="schema-title">games.json entry format</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="copySchemaBtn">Copy Template</button>
             </div>
-
-            <div class="filter-group" id="categoryFilters" role="tablist" aria-label="Game categories">
-              <button type="button" class="filter-btn is-active" data-category="All" role="tab" aria-selected="true">All</button>
-              <button type="button" class="filter-btn" data-category="Arcade" role="tab" aria-selected="false">Arcade</button>
-              <button type="button" class="filter-btn" data-category="Puzzle" role="tab" aria-selected="false">Puzzle</button>
-              <button type="button" class="filter-btn" data-category="Strategy" role="tab" aria-selected="false">Strategy</button>
-              <button type="button" class="filter-btn" data-category="Action" role="tab" aria-selected="false">Action</button>
-            </div>
+            <pre class="schema-code"><code id="schemaExampleCode"></code></pre>
           </div>
         </section>
 
-        <div id="catalogStatus" class="empty-state" role="status">
-          <h3 class="empty-title">No games in catalog yet</h3>
-          <p class="empty-desc">
-            Add iframe entries to <code>games.json</code> or use the Add Game tab to build your library.
-          </p>
-          <button type="button" class="btn btn-primary" id="emptyAddBtn">Add Your First Game</button>
-        </div>
+        <!-- Workspace Toolbar -->
+        <section class="toolbar" aria-label="Filter, sort, and view controls">
+          <div class="toolbar-top">
+            <div class="toolbar-left">
+              <h2 class="section-heading" id="catalogHeading">All Games</h2>
+              <span class="count-label" id="catalogCount">0 titles</span>
+            </div>
 
+            <div class="toolbar-utilities">
+              <div class="search-wrap">
+                <label for="searchInput" class="sr-only">Search games</label>
+                <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input
+                  type="search"
+                  id="searchInput"
+                  class="search-input"
+                  placeholder="Search games... (/)"
+                  autocomplete="off"
+                />
+              </div>
+
+              <label for="sortSelect" class="sr-only">Sort games</label>
+              <select id="sortSelect" class="select-control" aria-label="Sort games">
+                <option value="default">Sort: Featured</option>
+                <option value="az">Sort: A to Z</option>
+                <option value="za">Sort: Z to A</option>
+                <option value="most-played">Sort: Most Played</option>
+                <option value="recent">Sort: Recently Played</option>
+                <option value="favorites">Sort: Favorites First</option>
+              </select>
+
+              <div class="segmented" role="group" aria-label="Catalog layout">
+                <button type="button" class="seg-btn is-active" id="gridLayoutBtn" aria-pressed="true" title="Grid view">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="14" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="7" height="7"></rect>
+                  </svg>
+                  <span>Grid</span>
+                </button>
+                <button type="button" class="seg-btn" id="listLayoutBtn" aria-pressed="false" title="List view">
+                  <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <line x1="8" y1="6" x2="21" y2="6"></line>
+                    <line x1="8" y1="12" x2="21" y2="12"></line>
+                    <line x1="8" y1="18" x2="21" y2="18"></line>
+                    <line x1="3" y1="6" x2="3.01" y2="6"></line>
+                    <line x1="3" y1="12" x2="3.01" y2="12"></line>
+                    <line x1="3" y1="18" x2="3.01" y2="18"></line>
+                  </svg>
+                  <span>List</span>
+                </button>
+              </div>
+
+              <button type="button" class="btn btn-secondary" id="themeToggleBtn" aria-label="Toggle color theme">
+                Light Mode
+              </button>
+              <button type="button" class="btn btn-secondary" id="openSettingsBtn" aria-haspopup="dialog">
+                Preferences
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-group" id="categoryFilters" role="tablist" aria-label="Game categories"></div>
+            <button type="button" class="clear-filters-btn hidden" id="clearFiltersBtn">Reset Filters</button>
+          </div>
+        </section>
+
+        <div id="catalogStatus" class="empty-state hidden" role="status"></div>
         <div id="gamesGrid" class="games-grid" aria-live="polite"></div>
       </section>
 
@@ -118,20 +175,33 @@
           </div>
 
           <div class="player-bar-actions">
+            <span class="session-clock" id="sessionClock" aria-label="Session duration">00:00</span>
+
+            <div class="segmented" id="aspectGroup" role="group" aria-label="Player aspect ratio">
+              <button type="button" class="seg-btn is-active" data-aspect="auto" aria-pressed="true">Auto</button>
+              <button type="button" class="seg-btn" data-aspect="16-9" aria-pressed="false">16:9</button>
+              <button type="button" class="seg-btn" data-aspect="4-3" aria-pressed="false">4:3</button>
+            </div>
+
             <button type="button" class="btn btn-secondary" id="playerFavoriteBtn">Favorite</button>
             <button type="button" class="btn btn-secondary" id="reloadFrameBtn">Reload</button>
             <button type="button" class="btn btn-secondary" id="theaterBtn">Theater</button>
+            <button type="button" class="btn btn-secondary" id="shareGameBtn">Copy Link</button>
             <button type="button" class="btn btn-primary" id="fullscreenBtn">Fullscreen</button>
           </div>
         </div>
 
-        <div class="iframe-stage" id="iframeStage">
+        <div class="iframe-stage" id="iframeStage" data-aspect="auto">
+          <div class="iframe-loader" id="iframeLoader" aria-live="polite">
+            <div class="loader-spinner" aria-hidden="true"></div>
+            <span>Loading embedded game...</span>
+          </div>
           <div class="iframe-mount" id="iframeMount"></div>
         </div>
 
         <div class="player-details">
           <div class="detail-block">
-            <h2 class="detail-label">How to Play</h2>
+            <h2 class="detail-label">Overview</h2>
             <p class="detail-text" id="playerDesc"></p>
           </div>
           <div class="detail-block">
@@ -140,48 +210,71 @@
           </div>
           <div class="detail-block">
             <h2 class="detail-label">Iframe Source</h2>
-            <p class="detail-mono" id="playerSource"></p>
+            <div class="source-row">
+              <p class="detail-mono" id="playerSource"></p>
+              <a id="openExternalLink" class="inline-link" href="#" target="_blank" rel="noopener noreferrer">Open Direct</a>
+            </div>
           </div>
         </div>
 
         <section id="relatedSection" class="related-section hidden" aria-label="More games">
           <div class="related-header">
-            <h2 class="section-heading">More Games</h2>
+            <h2 class="section-heading">Up Next</h2>
           </div>
           <div id="relatedGrid" class="games-grid games-grid-compact"></div>
         </section>
       </section>
 
-      <!-- Add Custom Iframe Game & JSON Catalog View -->
-      <section id="addGameView" class="container view-section hidden" aria-label="Add custom game and JSON catalog">
+      <!-- Manage & JSON Studio View -->
+      <section id="manageView" class="container view-section hidden" aria-label="Manage games catalog">
         <div class="manage-header">
           <div>
-            <h1 class="page-title">Manage Iframe Catalog</h1>
+            <h1 class="page-title">Catalog Manager</h1>
             <p class="page-subtitle">
-              Add a game iframe URL or embed code to your library, then export the updated <code>games.json</code> file.
+              Add, edit, or import iframe games locally, then copy or download a clean <code>games.json</code> file for your repository.
             </p>
           </div>
-          <button type="button" class="btn btn-secondary" id="closeAddViewBtn">Back to Catalog</button>
+          <div class="manage-header-actions">
+            <input type="file" id="importJsonInput" accept="application/json,.json" class="sr-only" />
+            <button type="button" class="btn btn-secondary" id="triggerImportBtn">Import JSON</button>
+            <button type="button" class="btn btn-ghost" id="closeManageViewBtn">Back to Catalog</button>
+          </div>
         </div>
 
         <div class="manage-grid">
-          <form id="addGameForm" class="surface-panel" novalidate>
-            <h2 class="panel-title">Add Iframe Game</h2>
+          <form id="gameForm" class="surface-panel" novalidate>
+            <div class="form-head">
+              <h2 class="panel-title" id="formHeading">Add Iframe Game</h2>
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelEditBtn">Cancel Edit</button>
+            </div>
+
+            <input type="hidden" id="editingGameId" name="editingId" value="" />
 
             <div class="form-field">
               <label for="gameTitleInput">Game Title</label>
-              <input type="text" id="gameTitleInput" name="title" placeholder="e.g. Retro Racer" required maxlength="60" />
+              <input type="text" id="gameTitleInput" name="title" placeholder="e.g. Slope Run" required maxlength="60" />
             </div>
 
             <div class="form-row">
               <div class="form-field">
                 <label for="gameCategoryInput">Category</label>
-                <select id="gameCategoryInput" name="category">
-                  <option value="Arcade">Arcade</option>
-                  <option value="Puzzle">Puzzle</option>
-                  <option value="Strategy">Strategy</option>
-                  <option value="Action">Action</option>
-                </select>
+                <input
+                  type="text"
+                  id="gameCategoryInput"
+                  name="category"
+                  list="categorySuggestions"
+                  placeholder="Arcade"
+                  value="Arcade"
+                  maxlength="30"
+                />
+                <datalist id="categorySuggestions">
+                  <option value="Arcade"></option>
+                  <option value="Puzzle"></option>
+                  <option value="Strategy"></option>
+                  <option value="Action"></option>
+                  <option value="Racing"></option>
+                  <option value="Sports"></option>
+                </datalist>
               </div>
               <div class="form-field">
                 <label for="gameControlsInput">Controls</label>
@@ -190,7 +283,7 @@
             </div>
 
             <div class="form-field">
-              <label for="gameUrlInput">Iframe URL or Embed Tag</label>
+              <label for="gameUrlInput">Iframe URL or Full &lt;iframe&gt; Embed Code</label>
               <input
                 type="text"
                 id="gameUrlInput"
@@ -201,7 +294,7 @@
             </div>
 
             <div class="form-field">
-              <label for="gameThumbInput">Thumbnail URL (Optional)</label>
+              <label for="gameThumbInput">Cover Image URL (Optional)</label>
               <input
                 type="text"
                 id="gameThumbInput"
@@ -217,19 +310,33 @@
                 name="description"
                 rows="3"
                 placeholder="Brief overview of the game objective."
-                maxlength="220"
+                maxlength="240"
               ></textarea>
             </div>
+
+            <label class="checkbox-field">
+              <input type="checkbox" id="gameFeaturedInput" name="featured" />
+              <span>Set as Featured spotlight game</span>
+            </label>
 
             <p id="formFeedback" class="form-feedback" role="alert"></p>
 
             <div class="form-actions">
-              <button type="submit" class="btn btn-primary">Add to Library</button>
-              <button type="button" class="btn btn-secondary" id="resetCustomBtn">Clear Custom Games</button>
+              <button type="submit" class="btn btn-primary" id="saveGameBtn">Add to Library</button>
+              <button type="button" class="btn btn-secondary" id="testPreviewBtn">Test Iframe</button>
+              <button type="button" class="btn btn-ghost" id="resetCustomBtn">Clear Custom</button>
+            </div>
+
+            <div id="embedPreviewWrap" class="embed-preview-wrap hidden">
+              <div class="embed-preview-head">
+                <span class="detail-label">Live Embed Preview</span>
+                <button type="button" class="custom-action-btn" id="closePreviewBtn">Close Preview</button>
+              </div>
+              <div id="embedPreviewMount" class="embed-preview-mount"></div>
             </div>
 
             <div id="customGamesListWrap" class="custom-list-wrap hidden">
-              <h3 class="detail-label">Your Added Games</h3>
+              <h3 class="detail-label">Local Browser Games</h3>
               <ul id="customGamesList" class="custom-list"></ul>
             </div>
           </form>
@@ -237,8 +344,8 @@
           <div class="surface-panel json-panel">
             <div class="json-panel-head">
               <div>
-                <h2 class="panel-title">games.json Catalog</h2>
-                <p class="panel-note">Each entry stores an iframe configuration object loaded at runtime.</p>
+                <h2 class="panel-title">games.json Output</h2>
+                <p class="panel-note">Clean JSON ready to commit to GitHub. Every entry stores its iframe object.</p>
               </div>
               <div class="json-actions">
                 <button type="button" class="btn btn-secondary" id="copyJsonBtn">Copy JSON</button>
@@ -251,10 +358,81 @@
       </section>
     </main>
 
+    <!-- Preferences Drawer (Tab Cloak, Panic Key, Theme, Data) -->
+    <div id="settingsBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+    <aside
+      id="settingsDrawer"
+      class="drawer hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settingsHeading"
+    >
+      <div class="drawer-header">
+        <h2 id="settingsHeading" class="panel-title">Preferences</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="closeSettingsBtn">Close</button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="drawer-section">
+          <h3 class="detail-label">Tab Cloak</h3>
+          <p class="panel-note">Rename this browser tab to blend in with study tabs.</p>
+          <div class="cloak-presets" id="cloakPresets">
+            <button type="button" class="btn btn-secondary btn-sm" data-cloak="ArcadeDeck — Unblocked Browser Games">Default</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cloak="Google Docs">Google Docs</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cloak="Dashboard — Canvas">Canvas</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-cloak="Class Notes">Class Notes</button>
+          </div>
+          <div class="form-field">
+            <label for="customCloakInput">Custom Tab Title</label>
+            <div class="inline-form">
+              <input type="text" id="customCloakInput" placeholder="Enter custom tab title..." maxlength="70" />
+              <button type="button" class="btn btn-primary btn-sm" id="applyCloakBtn">Apply</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="detail-label">Quick Escape Key</h3>
+          <p class="panel-note">Instantly navigate to a safe URL when pressing the chosen key outside text inputs.</p>
+          <label class="checkbox-field">
+            <input type="checkbox" id="panicEnabledInput" />
+            <span>Enable quick escape shortcut</span>
+          </label>
+          <div class="form-row">
+            <div class="form-field">
+              <label for="panicKeyInput">Shortcut Key</label>
+              <select id="panicKeyInput">
+                <option value="`">Backtick (`)</option>
+                <option value="\\">Backslash (\)</option>
+                <option value="F2">F2</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="panicUrlInput">Redirect URL</label>
+              <input type="url" id="panicUrlInput" placeholder="https://docs.google.com" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="savePanicBtn">Save Escape Settings</button>
+        </section>
+
+        <section class="drawer-section">
+          <h3 class="detail-label">Local Data</h3>
+          <p class="panel-note">Favorites, play history, and custom games are saved only in this browser.</p>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="clearHistoryBtn">Clear History</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="clearFavoritesBtn">Clear Favorites</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Non-blocking Toast Feedback -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
     <footer class="site-footer">
       <div class="container footer-inner">
         <span class="footer-brand">ArcadeDeck</span>
-        <span class="footer-meta">JSON-powered iframe games catalog · Pure HTML, CSS &amp; JavaScript</span>
+        <span class="footer-meta">JSON iframe games catalog · Press / to search · Esc to exit overlays</span>
       </div>
     </footer>
 
