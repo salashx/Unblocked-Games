@@ -11,15 +11,19 @@ export default defineConfig(() => {
     base: './',
     plugins: [
       {
-        name: 'copy-static-catalog',
+        name: 'copy-static-site-files',
         apply: 'build',
         closeBundle(error) {
           if (error) return;
           const distDir = path.resolve(__dirname, 'dist');
-          const gamesJson = path.resolve(__dirname, 'games.json');
-          if (fs.existsSync(distDir) && fs.existsSync(gamesJson)) {
-            fs.copyFileSync(gamesJson, path.resolve(distDir, 'games.json'));
-          }
+          if (!fs.existsSync(distDir)) return;
+
+          ['app.js', 'games.json', '.nojekyll'].forEach((file) => {
+            const srcPath = path.resolve(__dirname, file);
+            if (fs.existsSync(srcPath)) {
+              fs.copyFileSync(srcPath, path.resolve(distDir, file));
+            }
+          });
         },
       },
     ],
