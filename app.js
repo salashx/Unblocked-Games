@@ -15,26 +15,37 @@
     customGames: 'arcadedeck_custom_games_v1',
   };
 
-  const DEFAULT_TITLE = 'ArcadeDeck — Unblocked Browser Games';
+  const DEFAULT_TITLE = 'WaffleGames — Unblocked Browser Games';
 
-  const SCHEMA_TEMPLATE = {
-    games: [
-      {
-        id: 'example-game',
-        title: 'Example Game',
-        category: 'Arcade',
-        featured: true,
-        description: 'Short description shown on the catalog card.',
-        controls: 'Arrow Keys or Mouse',
-        thumbnail: './covers/example.jpg',
-        iframe: {
-          src: 'https://example.com/embed/game',
+  const SCHEMA_TEMPLATES = {
+    standard: {
+      games: [
+        {
+          id: 'example-game',
           title: 'Example Game',
-          allow: 'fullscreen; autoplay',
-          sandbox: 'allow-scripts allow-same-origin allow-forms allow-pointer-lock',
+          category: 'Arcade',
+          featured: true,
+          description: 'Short description shown on the catalog card.',
+          controls: 'Arrow Keys or Mouse',
+          thumbnail: './covers/example.jpg',
+          iframe: {
+            src: 'https://example.com/embed/game',
+            title: 'Example Game',
+            allow: 'fullscreen; autoplay',
+            sandbox: 'allow-scripts allow-same-origin allow-forms allow-pointer-lock',
+          },
         },
-      },
-    ],
+      ],
+    },
+    simple: {
+      games: [
+        {
+          title: 'Example Game',
+          category: 'Arcade',
+          iframe: '<iframe src="https://example.com/embed/game" allowfullscreen></iframe>',
+        },
+      ],
+    },
   };
 
   const state = {
@@ -55,6 +66,7 @@
     activeCategory: 'All',
     sortBy: 'default',
     searchQuery: '',
+    schemaFormat: 'standard',
     activeGameId: null,
     theaterMode: false,
     aspectRatio: 'auto',
@@ -80,6 +92,7 @@
     emptyHeroSection: document.getElementById('emptyHeroSection'),
     emptyHeroAddBtn: document.getElementById('emptyHeroAddBtn'),
     emptyHeroImportBtn: document.getElementById('emptyHeroImportBtn'),
+    schemaFormatButtons: Array.from(document.querySelectorAll('#schemaFormatGroup .seg-btn')),
     copySchemaBtn: document.getElementById('copySchemaBtn'),
     schemaExampleCode: document.getElementById('schemaExampleCode'),
     catalogHeading: document.getElementById('catalogHeading'),
@@ -123,6 +136,7 @@
     cancelEditBtn: document.getElementById('cancelEditBtn'),
     editingGameId: document.getElementById('editingGameId'),
     gameTitleInput: document.getElementById('gameTitleInput'),
+    formQuickCatButtons: Array.from(document.querySelectorAll('#formQuickCats .quick-cat-btn')),
     gameCategoryInput: document.getElementById('gameCategoryInput'),
     gameControlsInput: document.getElementById('gameControlsInput'),
     gameUrlInput: document.getElementById('gameUrlInput'),
@@ -140,6 +154,7 @@
     customGamesList: document.getElementById('customGamesList'),
     copyJsonBtn: document.getElementById('copyJsonBtn'),
     downloadJsonBtn: document.getElementById('downloadJsonBtn'),
+    jsonDropZone: document.getElementById('jsonDropZone'),
     jsonPreviewCode: document.getElementById('jsonPreviewCode'),
     settingsBackdrop: document.getElementById('settingsBackdrop'),
     settingsDrawer: document.getElementById('settingsDrawer'),
@@ -311,6 +326,18 @@
     return Array.from(byId.values());
   }
 
+  function getViewScopedGames() {
+    const all = getAllGames();
+    if (state.activeView === 'favorites') {
+      return all.filter((g) => state.favorites.has(g.id));
+    }
+    if (state.activeView === 'recent') {
+      const map = new Map(all.map((g) => [g.id, g]));
+      return state.recent.map((id) => map.get(id)).filter(Boolean);
+    }
+    return all;
+  }
+
   function getCleanExportPayload() {
     const cleanGames = getAllGames().map((game) => ({
       id: game.id,
@@ -358,7 +385,7 @@
     const seed = hashString(`${game.title || 'Game'}-${game.category || 'Arcade'}`);
     const [bg, accent, stroke] = palettes[seed % palettes.length];
     const patternType = seed % 3;
-    const initials = (game.title || 'G')
+    const initials = (game.title || 'W')
       .split(/\s+/)
       .slice(0, 2)
       .map((w) => w[0] || '')
@@ -451,7 +478,7 @@
     label.setAttribute('font-family', 'Bricolage Grotesque, system-ui, sans-serif');
     label.setAttribute('font-size', '34');
     label.setAttribute('font-weight', '700');
-    label.textContent = initials || 'G';
+    label.textContent = initials || 'W';
     svg.appendChild(label);
 
     wrap.appendChild(svg);
@@ -501,12 +528,20 @@
       img.referrerPolicy = 'no-referrer';
       img.addEventListener('error', () => {
         img.remove();
-        mediaBtn.appendChild(buildProceduralArtwork(game));
+        mediaBtn.insertBefore(buildProceduralArtwork(game), mediaBtn.firstChild);
       });
       mediaBtn.appendChild(img);
     } else {
       mediaBtn.appendChild(buildProceduralArtwork(game));
     }
+
+    const scrim = document.createElement('div');
+    scrim.className = 'card-play-scrim';
+    const playCue = document.createElement('span');
+    playCue.className = 'card-play-cue';
+    playCue.textContent = 'Play';
+    scrim.appendChild(playCue);
+    mediaBtn.appendChild(scrim);
 
     const body = document.createElement('div');
     body.className = 'card-body';
@@ -554,11 +589,22 @@
     return article;
   }
 
+  function renderSchemaExample() {
+    const template = SCHEMA_TEMPLATES[state.schemaFormat] || SCHEMA_TEMPLATES.standard;
+    dom.schemaExampleCode.textContent = JSON.stringify(template, null, 2);
+    dom.schemaFormatButtons.forEach((btn) => {
+      const active = btn.dataset.format === state.schemaFormat;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   function renderCategoryFilters() {
-    const games = getAllGames();
+    const allGames = getAllGames();
+    const scopedGames = getViewScopedGames();
     const baseCategories = ['All', 'Arcade', 'Puzzle', 'Strategy', 'Action'];
     const extraCategories = Array.from(
-      new Set(games.map((g) => g.category).filter((c) => c && !baseCategories.includes(c)))
+      new Set(allGames.map((g) => g.category).filter((c) => c && !baseCategories.includes(c)))
     ).sort();
     const categories = [...baseCategories, ...extraCategories];
 
@@ -568,13 +614,25 @@
 
     dom.categoryFilters.innerHTML = '';
     categories.forEach((cat) => {
+      const count =
+        cat === 'All'
+          ? scopedGames.length
+          : scopedGames.filter((g) => g.category.toLowerCase() === cat.toLowerCase()).length;
+
       const btn = document.createElement('button');
       btn.type = 'button';
       const isActive = state.activeCategory === cat;
       btn.className = `filter-btn${isActive ? ' is-active' : ''}`;
-      btn.textContent = cat;
       btn.setAttribute('role', 'tab');
       btn.setAttribute('aria-selected', String(isActive));
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = cat;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'filter-count';
+      countSpan.textContent = String(count);
+
+      btn.append(nameSpan, countSpan);
       btn.addEventListener('click', () => {
         state.activeCategory = cat;
         renderCatalog();
@@ -590,16 +648,15 @@
   function renderHero() {
     const games = getAllGames();
     const isEmptyCatalog = games.length === 0;
-
-    dom.emptyHeroSection.classList.toggle('hidden', !isEmptyCatalog || state.activeView !== 'catalog');
-
-    const featured = games.find((g) => g.featured) || games[0];
-    const showFeaturedHero =
-      !isEmptyCatalog &&
-      Boolean(featured) &&
+    const isDefaultBrowse =
       state.activeView === 'catalog' &&
       state.activeCategory === 'All' &&
       !state.searchQuery.trim();
+
+    dom.emptyHeroSection.classList.toggle('hidden', !(isEmptyCatalog && isDefaultBrowse));
+
+    const featured = games.find((g) => g.featured) || games[0];
+    const showFeaturedHero = !isEmptyCatalog && Boolean(featured) && isDefaultBrowse;
 
     dom.heroSection.classList.toggle('hidden', !showFeaturedHero);
     if (!showFeaturedHero || !featured) return;
@@ -632,17 +689,11 @@
   }
 
   function getFilteredGames() {
-    let list = getAllGames();
-
-    if (state.activeView === 'favorites') {
-      list = list.filter((g) => state.favorites.has(g.id));
-    } else if (state.activeView === 'recent') {
-      const map = new Map(list.map((g) => [g.id, g]));
-      list = state.recent.map((id) => map.get(id)).filter(Boolean);
-    }
+    let list = getViewScopedGames();
 
     if (state.activeCategory !== 'All') {
-      list = list.filter((g) => g.category === state.activeCategory);
+      const target = state.activeCategory.toLowerCase();
+      list = list.filter((g) => g.category.toLowerCase() === target);
     }
 
     const q = state.searchQuery.trim().toLowerCase();
@@ -683,7 +734,15 @@
     return sorted;
   }
 
-  function renderEmptyState(title, message, showAddButton) {
+  function openManageWithCategory(category) {
+    setActiveView('manage');
+    if (category && category !== 'All') {
+      syncFormCategory(category);
+    }
+    dom.gameTitleInput.focus();
+  }
+
+  function renderEmptyState(title, message, buttons = []) {
     dom.catalogStatus.innerHTML = '';
 
     const heading = document.createElement('h3');
@@ -696,13 +755,18 @@
 
     dom.catalogStatus.append(heading, desc);
 
-    if (showAddButton) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-primary';
-      btn.textContent = 'Open Catalog Manager';
-      btn.addEventListener('click', () => setActiveView('manage'));
-      dom.catalogStatus.appendChild(btn);
+    if (buttons.length > 0) {
+      const actionWrap = document.createElement('div');
+      actionWrap.className = 'empty-actions';
+      buttons.forEach((cfg) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = cfg.primary ? 'btn btn-primary' : 'btn btn-secondary';
+        btn.textContent = cfg.label;
+        btn.addEventListener('click', cfg.onClick);
+        actionWrap.appendChild(btn);
+      });
+      dom.catalogStatus.appendChild(actionWrap);
     }
 
     dom.catalogStatus.classList.remove('hidden');
@@ -714,8 +778,8 @@
 
     const headingMap = {
       catalog: state.activeCategory === 'All' ? 'All Games' : `${state.activeCategory} Games`,
-      favorites: 'Favorite Games',
-      recent: 'Recently Played',
+      favorites: state.activeCategory === 'All' ? 'Favorite Games' : `Favorite ${state.activeCategory} Games`,
+      recent: state.activeCategory === 'All' ? 'Recently Played' : `Recent ${state.activeCategory} Games`,
     };
     dom.catalogHeading.textContent = headingMap[state.activeView] || 'All Games';
 
@@ -726,38 +790,74 @@
     dom.gamesGrid.innerHTML = '';
 
     if (state.loadError && allGames.length === 0) {
-      renderEmptyState('Unable to read games.json', state.loadError, true);
+      renderEmptyState('Unable to read games.json', state.loadError, [
+        { label: 'Open Catalog Manager', primary: true, onClick: () => setActiveView('manage') },
+      ]);
       return;
     }
 
     if (games.length === 0) {
-      if (allGames.length === 0) {
+      const isFilteringCategory = state.activeCategory !== 'All';
+      const isSearching = Boolean(state.searchQuery.trim());
+
+      if (isSearching) {
+        renderEmptyState(
+          `No matches for "${state.searchQuery.trim()}"`,
+          'Try a different keyword or reset your filters to browse the full catalog.',
+          [
+            {
+              label: 'Clear Search',
+              primary: true,
+              onClick: () => {
+                state.searchQuery = '';
+                dom.searchInput.value = '';
+                renderCatalog();
+              },
+            },
+          ]
+        );
+      } else if (isFilteringCategory) {
+        const cat = state.activeCategory;
+        renderEmptyState(
+          `No ${cat} games yet`,
+          `Add an iframe game under the ${cat} category or switch back to All categories.`,
+          [
+            {
+              label: `Add ${cat} Game`,
+              primary: true,
+              onClick: () => openManageWithCategory(cat),
+            },
+            {
+              label: 'Show All Categories',
+              primary: false,
+              onClick: () => {
+                state.activeCategory = 'All';
+                renderCatalog();
+              },
+            },
+          ]
+        );
+      } else if (allGames.length === 0) {
         if (state.activeView === 'catalog') {
           dom.catalogStatus.classList.add('hidden');
         } else {
           renderEmptyState(
             'Your library is empty',
             'Add iframe games in the Catalog Manager or edit games.json to start playing.',
-            true
+            [{ label: 'Add Your First Game', primary: true, onClick: () => setActiveView('manage') }]
           );
         }
       } else if (state.activeView === 'favorites') {
         renderEmptyState(
           'No favorites yet',
           'Click the star on any game card to pin it to your favorites list.',
-          false
+          [{ label: 'Browse All Games', primary: true, onClick: () => setActiveView('catalog') }]
         );
       } else if (state.activeView === 'recent') {
         renderEmptyState(
           'No recent sessions',
           'Launch any game from the catalog and it will appear here automatically.',
-          false
-        );
-      } else {
-        renderEmptyState(
-          'No matching games',
-          'Try adjusting your search query or switching back to All categories.',
-          false
+          [{ label: 'Browse All Games', primary: true, onClick: () => setActiveView('catalog') }]
         );
       }
       return;
@@ -933,10 +1033,19 @@
     }
   }
 
+  function syncFormCategory(category) {
+    const value = String(category || '').trim() || 'Arcade';
+    dom.gameCategoryInput.value = value;
+    dom.formQuickCatButtons.forEach((btn) => {
+      const active = btn.dataset.cat.toLowerCase() === value.toLowerCase();
+      btn.classList.toggle('is-active', active);
+    });
+  }
+
   function resetFormMode() {
     dom.gameForm.reset();
     dom.editingGameId.value = '';
-    dom.gameCategoryInput.value = 'Arcade';
+    syncFormCategory('Arcade');
     dom.formHeading.textContent = 'Add Iframe Game';
     dom.saveGameBtn.textContent = 'Add to Library';
     dom.cancelEditBtn.classList.add('hidden');
@@ -946,7 +1055,7 @@
   function startEditCustomGame(game) {
     dom.editingGameId.value = game.id;
     dom.gameTitleInput.value = game.title;
-    dom.gameCategoryInput.value = game.category;
+    syncFormCategory(game.category);
     dom.gameControlsInput.value = game.controls;
     dom.gameUrlInput.value = game.iframe.src;
     dom.gameThumbInput.value = game.thumbnail || '';
@@ -1129,46 +1238,45 @@
     dom.embedPreviewWrap.classList.remove('hidden');
   }
 
-  function handleImportJsonFile(event) {
-    const file = event.target.files && event.target.files[0];
-    event.target.value = '';
-    if (!file) return;
+  function importGamesFromJsonText(jsonText) {
+    try {
+      const parsed = JSON.parse(String(jsonText || ''));
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed && parsed.games)
+          ? parsed.games
+          : null;
+      if (!rawList) throw new Error('Expected a JSON object with a "games" array.');
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result || ''));
-        const rawList = Array.isArray(parsed)
-          ? parsed
-          : Array.isArray(parsed && parsed.games)
-            ? parsed.games
-            : null;
-        if (!rawList) throw new Error('Expected a JSON object with a "games" array.');
-
-        const validGames = rawList.map((item) => normalizeGameEntry(item, true)).filter(Boolean);
-        if (validGames.length === 0) {
-          showToast('No valid iframe game entries found in file');
-          return;
-        }
-
-        const existingIds = new Set(state.customGames.map((g) => g.id));
-        let addedCount = 0;
-        validGames.forEach((game) => {
-          if (!existingIds.has(game.id)) {
-            state.customGames.push(game);
-            existingIds.add(game.id);
-            addedCount += 1;
-          }
-        });
-
-        writeStorage(STORAGE_KEYS.customGames, state.customGames);
-        showToast(`Imported ${addedCount} ${addedCount === 1 ? 'game' : 'games'}`);
-        if (state.activeView === 'manage') renderManageView();
-        else renderCatalog();
-      } catch {
-        showToast('Invalid JSON file format');
+      const validGames = rawList.map((item) => normalizeGameEntry(item, true)).filter(Boolean);
+      if (validGames.length === 0) {
+        showToast('No valid iframe game entries found in file');
+        return;
       }
-    };
+
+      const existingIds = new Set(state.customGames.map((g) => g.id));
+      let addedCount = 0;
+      validGames.forEach((game) => {
+        if (!existingIds.has(game.id)) {
+          state.customGames.push(game);
+          existingIds.add(game.id);
+          addedCount += 1;
+        }
+      });
+
+      writeStorage(STORAGE_KEYS.customGames, state.customGames);
+      showToast(`Imported ${addedCount} ${addedCount === 1 ? 'game' : 'games'}`);
+      if (state.activeView === 'manage') renderManageView();
+      else renderCatalog();
+    } catch {
+      showToast('Invalid JSON file format');
+    }
+  }
+
+  function handleImportJsonFile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => importGamesFromJsonText(reader.result);
     reader.readAsText(file);
   }
 
@@ -1192,7 +1300,8 @@
   }
 
   function applyTabCloak(titleText) {
-    const finalTitle = String(titleText || '').trim() || DEFAULT_TITLE;
+    const raw = String(titleText || '').trim();
+    const finalTitle = !raw || raw === 'ArcadeDeck — Unblocked Browser Games' ? DEFAULT_TITLE : raw;
     state.prefs.cloakTitle = finalTitle;
     document.title = finalTitle;
     dom.customCloakInput.value = finalTitle === DEFAULT_TITLE ? '' : finalTitle;
@@ -1234,6 +1343,7 @@
   function bindEvents() {
     dom.brandLink.addEventListener('click', (e) => {
       e.preventDefault();
+      state.activeCategory = 'All';
       setActiveView('catalog');
     });
 
@@ -1246,9 +1356,16 @@
     dom.emptyHeroAddBtn.addEventListener('click', () => setActiveView('manage'));
     dom.emptyHeroImportBtn.addEventListener('click', () => dom.importJsonInput.click());
 
+    dom.schemaFormatButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.schemaFormat = btn.dataset.format || 'standard';
+        renderSchemaExample();
+      });
+    });
+
     dom.copySchemaBtn.addEventListener('click', async () => {
       try {
-        await navigator.clipboard.writeText(JSON.stringify(SCHEMA_TEMPLATE, null, 2));
+        await navigator.clipboard.writeText(dom.schemaExampleCode.textContent || '');
         showToast('Copied games.json template');
       } catch {
         showToast('Clipboard permission unavailable');
@@ -1395,8 +1512,37 @@
     });
 
     dom.triggerImportBtn.addEventListener('click', () => dom.importJsonInput.click());
-    dom.importJsonInput.addEventListener('change', handleImportJsonFile);
+    dom.importJsonInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      handleImportJsonFile(file);
+    });
     dom.closeManageViewBtn.addEventListener('click', () => setActiveView('catalog'));
+
+    dom.formQuickCatButtons.forEach((btn) => {
+      btn.addEventListener('click', () => syncFormCategory(btn.dataset.cat || 'Arcade'));
+    });
+
+    dom.gameCategoryInput.addEventListener('input', () => {
+      const val = dom.gameCategoryInput.value.trim().toLowerCase();
+      dom.formQuickCatButtons.forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.cat.toLowerCase() === val);
+      });
+    });
+
+    dom.jsonDropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dom.jsonDropZone.classList.add('is-dragover');
+    });
+    dom.jsonDropZone.addEventListener('dragleave', () => {
+      dom.jsonDropZone.classList.remove('is-dragover');
+    });
+    dom.jsonDropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dom.jsonDropZone.classList.remove('is-dragover');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      handleImportJsonFile(file);
+    });
 
     dom.gameForm.addEventListener('submit', handleGameFormSubmit);
     dom.cancelEditBtn.addEventListener('click', resetFormMode);
@@ -1501,8 +1647,7 @@
       ...(savedPrefs && typeof savedPrefs === 'object' ? savedPrefs : {}),
     };
 
-    dom.schemaExampleCode.textContent = JSON.stringify(SCHEMA_TEMPLATE, null, 2);
-
+    renderSchemaExample();
     applyTheme(state.prefs.theme);
     applyLayout(state.prefs.layout);
     applyTabCloak(state.prefs.cloakTitle);
