@@ -142,12 +142,27 @@
     closeManageViewBtn: document.getElementById('closeManageViewBtn'),
     adminGatePanel: document.getElementById('adminGatePanel'),
     adminGateDesc: document.getElementById('adminGateDesc'),
+    adminPasswordForm: document.getElementById('adminPasswordForm'),
+    adminLoginEmailInput: document.getElementById('adminLoginEmailInput'),
+    adminLoginPasswordInput: document.getElementById('adminLoginPasswordInput'),
+    adminPasswordSubmitBtn: document.getElementById('adminPasswordSubmitBtn'),
     adminAuthNotice: document.getElementById('adminAuthNotice'),
+    adminVerifyActions: document.getElementById('adminVerifyActions'),
+    sendVerifyEmailBtn: document.getElementById('sendVerifyEmailBtn'),
+    refreshVerifyBtn: document.getElementById('refreshVerifyBtn'),
     adminSignInBtn: document.getElementById('adminSignInBtn'),
     adminGateSignOutBtn: document.getElementById('adminGateSignOutBtn'),
     adminWorkspace: document.getElementById('adminWorkspace'),
     adminEmailDisplay: document.getElementById('adminEmailDisplay'),
+    passwordSetupToggleBtn: document.getElementById('passwordSetupToggleBtn'),
     adminSignOutBtn: document.getElementById('adminSignOutBtn'),
+    setPasswordForm: document.getElementById('setPasswordForm'),
+    passwordSetupHeading: document.getElementById('passwordSetupHeading'),
+    closePasswordSetupBtn: document.getElementById('closePasswordSetupBtn'),
+    newAdminPasswordInput: document.getElementById('newAdminPasswordInput'),
+    confirmAdminPasswordInput: document.getElementById('confirmAdminPasswordInput'),
+    passwordSetupFeedback: document.getElementById('passwordSetupFeedback'),
+    saveAdminPasswordBtn: document.getElementById('saveAdminPasswordBtn'),
     gameForm: document.getElementById('gameForm'),
     formHeading: document.getElementById('formHeading'),
     cancelEditBtn: document.getElementById('cancelEditBtn'),
@@ -1105,6 +1120,28 @@
   function formatAuthError(error) {
     const code = error && error.code ? String(error.code) : '';
     const msg = error instanceof Error ? error.message : String(error || '');
+    if (code === 'auth/operation-not-allowed') {
+      return 'Email/Password sign-in is not enabled in Firebase Console yet. Enable Authentication -> Sign-in method -> Email/Password, or click Continue with Google below.';
+    }
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
+      return 'Incorrect admin password, or no password has been set for this admin email yet. Sign in with Google below and click "Set Admin Password" to configure your password.';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Enter a valid admin email address.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Password must be at least 6 characters long.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many failed login attempts. Please wait a moment before trying again.';
+    }
+    if (code === 'auth/requires-recent-login') {
+      return 'For security, sign out and sign back in before changing your admin password.';
+    }
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
       return 'Sign-in window was closed before completing login.';
     }
@@ -1123,9 +1160,124 @@
       return 'Daily database quota reached. Quota resets tomorrow at midnight Pacific.';
     }
     if (msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied')) {
-      return 'Permission denied. Make sure you are signed in with a verified Admin Google account.';
+      return 'Permission denied. Make sure you are signed in with a verified Admin account.';
     }
     return msg || 'Could not save changes to the global catalog.';
+  }
+
+  async function handleAdminPasswordSubmit(event) {
+    event.preventDefault();
+    if (!state.firebase || !state.cloudReady) {
+      state.authNotice =
+        state.cloudError ||
+        'Cloud database configuration is unavailable. Ensure firebase-applet-config.json is present next to index.html.';
+      renderManageView();
+      return;
+    }
+
+    const email = dom.adminLoginEmailInput.value.trim();
+    const password = dom.adminLoginPasswordInput.value;
+    dom.adminLoginPasswordInput.value = '';
+
+    if (!email || !password) {
+      state.authNotice = 'Enter both your admin email and password.';
+      renderManageView();
+      return;
+    }
+
+    state.authNotice = '';
+    dom.adminPasswordSubmitBtn.disabled = true;
+    dom.adminPasswordSubmitBtn.textContent = 'Unlocking...';
+
+    try {
+      await state.firebase.signInAdminWithPassword(email, password);
+    } catch (error) {
+      state.authNotice = formatAuthError(error);
+      renderManageView();
+    } finally {
+      dom.adminPasswordSubmitBtn.disabled = false;
+      dom.adminPasswordSubmitBtn.textContent = 'Unlock Admin Panel';
+    }
+  }
+
+  async function handleSendVerificationEmail() {
+    if (!state.firebase) return;
+    dom.sendVerifyEmailBtn.disabled = true;
+    dom.sendVerifyEmailBtn.textContent = 'Sending...';
+    try {
+      await state.firebase.sendAdminVerificationEmail();
+      state.authNotice = 'Verification email sent. Check your inbox, open the link, then click "I Verified — Refresh".';
+      renderManageView();
+    } catch (error) {
+      state.authNotice = formatAuthError(error);
+      renderManageView();
+    } finally {
+      dom.sendVerifyEmailBtn.disabled = false;
+      dom.sendVerifyEmailBtn.textContent = 'Send Verification Email';
+    }
+  }
+
+  async function handleRefreshVerification() {
+    if (!state.firebase) return;
+    dom.refreshVerifyBtn.disabled = true;
+    dom.refreshVerifyBtn.textContent = 'Checking...';
+    try {
+      const updatedUser = await state.firebase.reloadAdminUser();
+      state.user = updatedUser;
+      state.isAdmin = updatedUser ? await state.firebase.checkIsAdmin(updatedUser) : false;
+      state.authNotice = state.isAdmin
+        ? ''
+        : 'Email is still not verified yet. Click the link in your verification email, then try again.';
+      renderManageView();
+    } catch (error) {
+      state.authNotice = formatAuthError(error);
+      renderManageView();
+    } finally {
+      dom.refreshVerifyBtn.disabled = false;
+      dom.refreshVerifyBtn.textContent = 'I Verified — Refresh';
+    }
+  }
+
+  async function handleSetPasswordSubmit(event) {
+    event.preventDefault();
+    if (!state.firebase || !state.isAdmin) return;
+
+    const pwd = dom.newAdminPasswordInput.value;
+    const confirmPwd = dom.confirmAdminPasswordInput.value;
+    dom.passwordSetupFeedback.classList.remove('is-error');
+
+    if (pwd.length < 6) {
+      dom.passwordSetupFeedback.textContent = 'Password must be at least 6 characters.';
+      dom.passwordSetupFeedback.classList.add('is-error');
+      return;
+    }
+
+    if (pwd !== confirmPwd) {
+      dom.passwordSetupFeedback.textContent = 'Passwords do not match.';
+      dom.passwordSetupFeedback.classList.add('is-error');
+      return;
+    }
+
+    dom.saveAdminPasswordBtn.disabled = true;
+    dom.saveAdminPasswordBtn.textContent = 'Saving...';
+
+    try {
+      const result = await state.firebase.setAdminPassword(pwd);
+      dom.newAdminPasswordInput.value = '';
+      dom.confirmAdminPasswordInput.value = '';
+      dom.passwordSetupFeedback.textContent =
+        result === 'updated'
+          ? 'Admin password updated securely. You can now sign in with this password anywhere.'
+          : 'Admin password saved securely. You can now unlock the Admin panel with this password anywhere.';
+      showToast('Admin password saved');
+      renderManageView();
+    } catch (error) {
+      dom.passwordSetupFeedback.textContent = formatAuthError(error);
+      dom.passwordSetupFeedback.classList.add('is-error');
+    } finally {
+      dom.saveAdminPasswordBtn.disabled = false;
+      dom.saveAdminPasswordBtn.textContent = 'Save Admin Password';
+    }
   }
 
   async function handleAdminSignIn() {
@@ -1147,7 +1299,7 @@
       renderManageView();
     } finally {
       dom.adminSignInBtn.disabled = false;
-      dom.adminSignInBtn.textContent = 'Sign in with Google';
+      dom.adminSignInBtn.textContent = 'Continue with Google';
     }
   }
 
@@ -1156,6 +1308,8 @@
     try {
       await state.firebase.signOutAdmin();
       state.authNotice = '';
+      dom.setPasswordForm.classList.add('hidden');
+      dom.passwordSetupFeedback.textContent = '';
       resetFormMode();
       showToast('Signed out of Admin');
     } catch {
@@ -1170,16 +1324,22 @@
     dom.triggerImportBtn.classList.toggle('hidden', !canAdmin);
 
     if (!canAdmin) {
-      const signedInNonAdmin = Boolean(state.user && state.authReady && !state.isAdmin);
+      const signedInUser = Boolean(state.user && state.authReady);
+      const needsEmailVerify = Boolean(signedInUser && !state.user.emailVerified);
+      const signedInNonAdmin = Boolean(signedInUser && !state.isAdmin);
+
       dom.adminGateSignOutBtn.classList.toggle('hidden', !signedInNonAdmin);
-      dom.adminSignInBtn.textContent = signedInNonAdmin ? 'Switch Google Account' : 'Sign in with Google';
+      dom.adminVerifyActions.classList.toggle('hidden', !needsEmailVerify);
+      dom.adminSignInBtn.textContent = signedInNonAdmin ? 'Switch Google Account' : 'Continue with Google';
 
       let notice = state.authNotice;
       if (!notice && !state.cloudReady && state.cloudError) {
         notice = state.cloudError;
+      } else if (!notice && needsEmailVerify) {
+        notice = `Signed in as ${state.user.email || 'admin'}, but this email needs one-time verification before publishing globally. Click "Send Verification Email" below or continue with Google.`;
       } else if (!notice && signedInNonAdmin) {
         const email = state.user.email || 'This account';
-        notice = `${email} is not authorized as a WaffleGames Admin. Sign in with the authorized Admin Google account.`;
+        notice = `${email} is not authorized as a WaffleGames Admin. Sign in with the authorized Admin email and password or Google account.`;
       }
 
       if (notice) {
@@ -1193,6 +1353,9 @@
     }
 
     dom.adminEmailDisplay.textContent = state.user.email || 'Admin';
+    const hasPwd = state.firebase && state.firebase.hasPasswordProvider(state.user);
+    dom.passwordSetupToggleBtn.textContent = hasPwd ? 'Change Admin Password' : 'Set Admin Password';
+    dom.passwordSetupHeading.textContent = hasPwd ? 'Change Admin Password' : 'Set Admin Password';
     dom.jsonPreviewCode.textContent = JSON.stringify(getCleanExportPayload(), null, 2);
     dom.customGamesList.innerHTML = '';
 
@@ -1496,14 +1659,31 @@
     dom.emptyHeroAddBtn.addEventListener('click', () => setActiveView('manage'));
     dom.emptyHeroSignInBtn.addEventListener('click', () => {
       setActiveView('manage');
-      if (!state.isAdmin) {
-        handleAdminSignIn();
+      if (!state.isAdmin && dom.adminLoginPasswordInput) {
+        dom.adminLoginPasswordInput.focus();
       }
     });
 
+    dom.adminPasswordForm.addEventListener('submit', handleAdminPasswordSubmit);
+    dom.sendVerifyEmailBtn.addEventListener('click', handleSendVerificationEmail);
+    dom.refreshVerifyBtn.addEventListener('click', handleRefreshVerification);
     dom.adminSignInBtn.addEventListener('click', handleAdminSignIn);
     dom.adminSignOutBtn.addEventListener('click', handleAdminSignOut);
     dom.adminGateSignOutBtn.addEventListener('click', handleAdminSignOut);
+
+    dom.passwordSetupToggleBtn.addEventListener('click', () => {
+      dom.setPasswordForm.classList.toggle('hidden');
+      dom.passwordSetupFeedback.textContent = '';
+      if (!dom.setPasswordForm.classList.contains('hidden')) {
+        dom.newAdminPasswordInput.focus();
+      }
+    });
+    dom.closePasswordSetupBtn.addEventListener('click', () => {
+      dom.setPasswordForm.classList.add('hidden');
+      dom.passwordSetupFeedback.textContent = '';
+      dom.setPasswordForm.reset();
+    });
+    dom.setPasswordForm.addEventListener('submit', handleSetPasswordSubmit);
 
     dom.schemaFormatButtons.forEach((btn) => {
       btn.addEventListener('click', () => {

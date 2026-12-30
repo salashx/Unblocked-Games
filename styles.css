@@ -1105,6 +1105,28 @@ textarea {
   gap: 8px;
 }
 
+.admin-password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.admin-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.admin-divider::before,
+.admin-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-hairline);
+}
+
 .admin-auth-notice {
   margin: 0;
   padding: 12px 14px;
@@ -1144,6 +1166,16 @@ textarea {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
+}
+
+.admin-session-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-password-panel {
+  gap: 16px;
 }
 
 .admin-session-text {

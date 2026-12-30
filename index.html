@@ -254,24 +254,61 @@
         </div>
 
         <!-- Admin Sign-In Gate (shown when visitor is not an authenticated Admin) -->
-        <section id="adminGatePanel" class="surface-panel admin-gate-panel" aria-label="Admin sign in">
+        <section id="adminGatePanel" class="surface-panel admin-gate-panel" aria-label="Admin login">
           <div class="admin-gate-copy">
             <p class="kicker">Site-Wide Publishing</p>
-            <h2 class="panel-title">Admin Sign-In Required</h2>
+            <h2 class="panel-title">Admin Login</h2>
             <p class="panel-note" id="adminGateDesc">
-              Sign in with your authorized Google Admin account to add, edit, or remove games across the whole website. Visitors can browse and play all published games without signing in.
+              Enter your Admin password to publish, edit, or delete games across the entire WaffleGames website. Visitors can browse and play all published games without signing in.
             </p>
           </div>
 
-          <p id="adminAuthNotice" class="admin-auth-notice hidden" role="alert"></p>
+          <form id="adminPasswordForm" class="admin-password-form" novalidate>
+            <div class="form-field">
+              <label for="adminLoginEmailInput">Admin Email</label>
+              <input
+                type="email"
+                id="adminLoginEmailInput"
+                name="email"
+                value="chengniansun@gmail.com"
+                autocomplete="username"
+                required
+              />
+            </div>
+
+            <div class="form-field">
+              <label for="adminLoginPasswordInput">Admin Password</label>
+              <input
+                type="password"
+                id="adminLoginPasswordInput"
+                name="password"
+                placeholder="Enter admin password"
+                autocomplete="current-password"
+                required
+              />
+            </div>
+
+            <p id="adminAuthNotice" class="admin-auth-notice hidden" role="alert"></p>
+
+            <div id="adminVerifyActions" class="form-actions hidden">
+              <button type="button" class="btn btn-secondary btn-sm" id="sendVerifyEmailBtn">Send Verification Email</button>
+              <button type="button" class="btn btn-primary btn-sm" id="refreshVerifyBtn">I Verified — Refresh</button>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-lg" id="adminPasswordSubmitBtn">Unlock Admin Panel</button>
+              <button type="button" class="btn btn-secondary hidden" id="adminGateSignOutBtn">Sign Out</button>
+            </div>
+          </form>
+
+          <div class="admin-divider" aria-hidden="true"><span>or</span></div>
 
           <div class="form-actions">
-            <button type="button" class="btn btn-primary btn-lg" id="adminSignInBtn">Sign in with Google</button>
-            <button type="button" class="btn btn-secondary hidden" id="adminGateSignOutBtn">Sign Out</button>
+            <button type="button" class="btn btn-secondary" id="adminSignInBtn">Continue with Google</button>
           </div>
 
           <p class="admin-github-note">
-            Running on GitHub Pages? Add your <code>*.github.io</code> domain under Firebase Console &rarr; Authentication &rarr; Settings &rarr; Authorized domains to enable Admin sign-in on your live GitHub URL. Public game browsing works immediately.
+            To enable password sign-in on GitHub Pages, turn on <strong>Email/Password</strong> under Firebase Console &rarr; Authentication &rarr; Sign-in method (and add your <code>*.github.io</code> domain under Authorized domains). Then sign in with Google once to link your chosen admin password.
           </p>
         </section>
 
@@ -281,8 +318,54 @@
             <p class="admin-session-text">
               Signed in as <strong id="adminEmailDisplay"></strong> &middot; Changes publish live to all visitors
             </p>
-            <button type="button" class="btn btn-ghost btn-sm" id="adminSignOutBtn">Sign Out</button>
+            <div class="admin-session-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="passwordSetupToggleBtn">Set Admin Password</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="adminSignOutBtn">Sign Out</button>
+            </div>
           </div>
+
+          <form id="setPasswordForm" class="surface-panel admin-password-panel hidden" novalidate>
+            <div class="form-head">
+              <div>
+                <h2 class="panel-title" id="passwordSetupHeading">Set Admin Password</h2>
+                <p class="panel-note">
+                  Save your chosen password securely with Firebase Authentication (never stored in your public GitHub code) so you can unlock the Admin panel with a password anywhere.
+                </p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="closePasswordSetupBtn">Close</button>
+            </div>
+
+            <div class="form-row">
+              <div class="form-field">
+                <label for="newAdminPasswordInput">New Admin Password</label>
+                <input
+                  type="password"
+                  id="newAdminPasswordInput"
+                  placeholder="At least 6 characters"
+                  autocomplete="new-password"
+                  minlength="6"
+                  required
+                />
+              </div>
+              <div class="form-field">
+                <label for="confirmAdminPasswordInput">Confirm Password</label>
+                <input
+                  type="password"
+                  id="confirmAdminPasswordInput"
+                  placeholder="Re-enter password"
+                  autocomplete="new-password"
+                  minlength="6"
+                  required
+                />
+              </div>
+            </div>
+
+            <p id="passwordSetupFeedback" class="form-feedback" role="alert"></p>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-sm" id="saveAdminPasswordBtn">Save Admin Password</button>
+            </div>
+          </form>
 
           <div class="manage-grid">
             <form id="gameForm" class="surface-panel" novalidate>

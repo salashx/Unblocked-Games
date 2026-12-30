@@ -2,8 +2,13 @@ import { initializeApp, getApps, getApp } from 'https://www.gstatic.com/firebase
 import {
   getAuth,
   GoogleAuthProvider,
+  EmailAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  linkWithCredential,
+  updatePassword,
+  sendEmailVerification,
   signOut,
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
 import {
@@ -31,7 +36,7 @@ export const OperationType = Object.freeze({
   WRITE: 'write',
 });
 
-const BOOTSTRAP_ADMIN_EMAIL = 'chengniansun@gmail.com';
+export const BOOTSTRAP_ADMIN_EMAIL = 'chengniansun@gmail.com';
 const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 const SAFE_EMBED_URL_REGEX = /^(https?:\/\/|\.\/)[^\s]+$/;
 
@@ -127,6 +132,58 @@ export async function signInAdmin() {
     throw new Error('Cloud authentication is unavailable.');
   }
   return signInWithPopup(auth, googleProvider);
+}
+
+export async function signInAdminWithPassword(email, password) {
+  if (!auth) {
+    throw new Error('Cloud authentication is unavailable.');
+  }
+  const cleanEmail = String(email || '').trim();
+  const cleanPassword = String(password || '');
+  if (!cleanEmail || !cleanPassword) {
+    throw new Error('Enter both your admin email and password.');
+  }
+  return signInWithEmailAndPassword(auth, cleanEmail, cleanPassword);
+}
+
+export function hasPasswordProvider(user) {
+  if (!user || !Array.isArray(user.providerData)) return false;
+  return user.providerData.some((p) => p && p.providerId === 'password');
+}
+
+export async function setAdminPassword(newPassword) {
+  if (!auth || !auth.currentUser) {
+    throw new Error('Sign in as Admin first to set a password.');
+  }
+  const pwd = String(newPassword || '');
+  if (pwd.length < 6) {
+    throw new Error('Admin password must be at least 6 characters.');
+  }
+  const user = auth.currentUser;
+  if (hasPasswordProvider(user)) {
+    await updatePassword(user, pwd);
+    return 'updated';
+  }
+  if (!user.email) {
+    throw new Error('Current account does not have an email address.');
+  }
+  const credential = EmailAuthProvider.credential(user.email, pwd);
+  await linkWithCredential(user, credential);
+  return 'linked';
+}
+
+export async function sendAdminVerificationEmail() {
+  if (!auth || !auth.currentUser) {
+    throw new Error('No signed-in account to verify.');
+  }
+  await sendEmailVerification(auth.currentUser);
+}
+
+export async function reloadAdminUser() {
+  if (!auth || !auth.currentUser) return null;
+  await auth.currentUser.reload();
+  await auth.currentUser.getIdToken(true);
+  return auth.currentUser;
 }
 
 export async function signOutAdmin() {
